@@ -137,18 +137,10 @@ export function TopNav() {
             <>
               <Link
                 href="/wallet"
-                title={
-                  me.wallet.available === 0 && me.wallet.locked > 0
-                    ? `${me.wallet.locked} tokens locked until first approved listing`
-                    : `${me.wallet.available} available tokens`
-                }
+                title={`${me.wallet.available} available tokens`}
                 className="inline-flex items-center rounded-[10px] p-0.5 transition-opacity hover:opacity-90"
               >
-                {me.wallet.available === 0 && me.wallet.locked > 0 ? (
-                  <TokenTag amount={me.wallet.locked} variant="locked" />
-                ) : (
-                  <TokenTag amount={me.wallet.available} variant="compact" />
-                )}
+                <TokenTag amount={me.wallet.available} variant="compact" />
               </Link>
 
               <div ref={menuRef} className="relative">

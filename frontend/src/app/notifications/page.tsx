@@ -25,7 +25,7 @@ export default function NotificationsPage() {
       <PageHeader
         eyebrow="Activity feed"
         title="Notifications"
-        description="Updates on active bids, mutual swap matches, handover confirmations, and wallet unlocks."
+        description="Updates on active bids, mutual swap matches, handover confirmations, and Mall hand-in credits."
         action={
           <div className="flex items-center gap-2">
             <Badge variant="outline">Preview</Badge>

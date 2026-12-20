@@ -46,8 +46,8 @@ export default function HomePage() {
             </Button>
           </div>
           <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted">
-            <TokenTag amount={50} variant="locked" />
-            <span>reserved on sign-up, unlocked when your first piece goes live</span>
+            <TokenTag amount={0} variant="compact" />
+            <span>start at 0 tokens — earn tokens by handing in garments at the Unworn Mall</span>
           </div>
         </div>
 
@@ -85,11 +85,11 @@ export default function HomePage() {
         <div className="rounded-[10px] border border-line bg-surface p-6">
           <Coins className="h-5 w-5 text-token-gold" aria-hidden="true" />
           <h2 className="mt-4 font-heading text-xl font-medium text-ink">
-            1. List one piece to unlock 50
+            1. Hand in at the Unworn Mall
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            New members start with 50 locked tokens. Publishing your first garment that passes
-            condition and integrity checks makes them spendable.
+            New members start with 0 tokens. Bring garments to the Unworn Mall desk to earn
+            staff-confirmed tokens, or list pieces for direct swaps and bids.
           </p>
         </div>
 

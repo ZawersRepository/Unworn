@@ -146,7 +146,7 @@ export const MOCK_NOTIFICATIONS: MockNotification[] = [
   {
     id: "n4",
     title: "Mall hand-in credited: 35 tokens",
-    body: "Your first garment passed the listing integrity check and moved 50 tokens to Available.",
+    body: "Your Mall hand-in was confirmed by staff and credited 35 tokens to Available.",
     category: "wallet",
     href: "/wallet",
     timestamp: "4 days ago",

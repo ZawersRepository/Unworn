@@ -48,7 +48,7 @@ export default function AdminPage() {
       updateEconomySettings(form);
       toast({
         title: "Economy settings saved",
-        description: `Welcome grant ${form.welcome_grant} tok • Bid window ${form.bid_window_hours}h`,
+        description: `Bid window ${form.bid_window_hours}h`,
         variant: "success",
       });
     } finally {
@@ -240,20 +240,6 @@ export default function AdminPage() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="adm-grant" className="text-xs font-medium text-ink">
-                  Welcome grant (tokens)
-                </label>
-                <Input
-                  id="adm-grant"
-                  type="number"
-                  value={form.welcome_grant}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, welcome_grant: Number(e.target.value) || 0 }))
-                  }
-                  className="tabular-nums"
-                />
-              </div>
               <div className="space-y-1.5">
                 <label htmlFor="adm-bid-win" className="text-xs font-medium text-ink">
                   Bid window (hours)

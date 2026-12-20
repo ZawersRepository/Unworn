@@ -299,16 +299,6 @@ export default function ListingDetailPage() {
               </div>
             </div>
 
-            {showAiDisclaimer ? (
-              <div className="rounded-[10px] border border-primary/20 bg-sage/60 p-3 text-xs leading-relaxed text-primary">
-                <strong>AI-checked notice (Demo stub):</strong> Automated defect precheck found{" "}
-                <code>{listing.defectStubResult.defectClass}</code> (confidence{" "}
-                {Math.round(listing.defectStubResult.confidence * 100)}%). This is an advisory
-                check, not a guarantee — inspect photos carefully and use the 48h return window if
-                anything is unexpected.
-              </div>
-            ) : null}
-
             <p className="text-sm leading-relaxed text-ink">{listing.description}</p>
 
             {/* Seller card */}

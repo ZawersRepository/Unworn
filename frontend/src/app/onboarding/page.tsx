@@ -148,17 +148,17 @@ export default function OnboardingPage() {
               Earn tokens at the Unworn Mall desk
             </h1>
             <p className="mx-auto max-w-md text-sm leading-relaxed text-muted">
-              Your tokens sit safely locked until your first listing passes our integrity check.
-              Once published, all 50 become spendable immediately.
+              New accounts start with 0 tokens. Bring garments to the Unworn Mall desk to earn
+              staff-confirmed tokens, or list pieces directly for swaps and bids.
             </p>
           </div>
 
           <div className="flex justify-center">
-            <TokenTag amount={me?.wallet.locked ?? 50} variant="locked" />
+            <TokenTag amount={me?.wallet.available ?? 0} variant="compact" />
           </div>
 
           <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <Button onClick={() => router.push("/sell")}>List your first garment</Button>
+            <Button onClick={() => router.push("/mall")}>Explore Unworn Mall</Button>
             <Button variant="secondary" asChild>
               <Link href="/browse">Browse the rack</Link>
             </Button>

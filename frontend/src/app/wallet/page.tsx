@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Lock, ShieldCheck, Wallet as WalletIcon } from "lucide-react";
+import { ShieldCheck, Wallet as WalletIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/PageHeader";
 import { StitchedDivider } from "@/components/StitchedDivider";
@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 const LEDGER_FILTERS = [
   { value: "all", label: "All entries" },
   { value: "grant", label: "Grants" },
-  { value: "unlock", label: "Unlocks" },
   { value: "hold", label: "Holds" },
   { value: "release", label: "Releases" },
   { value: "transfer_in", label: "Earned" },
@@ -26,10 +25,9 @@ export default function WalletPage() {
   const { wallet, ledger } = usePreviewStore();
   const [filter, setFilter] = React.useState("all");
 
-  const total = Math.max(1, wallet.available + wallet.held + wallet.locked);
+  const total = Math.max(1, wallet.available + wallet.held);
   const availablePct = Math.round((wallet.available / total) * 100);
-  const heldPct = Math.round((wallet.held / total) * 100);
-  const lockedPct = Math.max(0, 100 - availablePct - heldPct);
+  const heldPct = Math.max(0, 100 - availablePct);
 
   const visibleLedger =
     filter === "all" ? ledger : ledger.filter((row) => row.type === filter);
@@ -39,7 +37,7 @@ export default function WalletPage() {
       <PageHeader
         eyebrow="Append-only ledger"
         title="Token wallet"
-        description="Every token movement runs inside a single database transaction with row locks. Available + Held + Locked always matches your ledger sum."
+        description="Every token movement runs inside a single database transaction with row locks. Available + Held always matches your ledger sum."
         action={
           <div className="flex items-center gap-2">
             <Badge variant="outline">Preview data</Badge>
@@ -50,8 +48,8 @@ export default function WalletPage() {
         }
       />
 
-      {/* Three balance cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Two balance cards */}
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-[10px] border border-line bg-surface p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
@@ -87,26 +85,6 @@ export default function WalletPage() {
             Reserved for active bids and pending exchanges until handover settles.
           </p>
         </div>
-
-        <div className="rounded-[10px] border border-line bg-surface p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted">
-              Locked balance
-            </span>
-            <Lock className="h-4 w-4 text-muted" aria-hidden="true" />
-          </div>
-          <div className="mt-3 flex items-baseline justify-between">
-            <p className="font-heading text-3xl font-medium text-ink tabular-nums">
-              {wallet.locked}
-            </p>
-            <TokenTag amount={wallet.locked} variant="locked" />
-          </div>
-          <p className="mt-2 text-xs text-muted">
-            {wallet.locked > 0
-              ? "Publish your first verified garment to unlock all 50 tokens."
-              : "Tokens are earned through staff-confirmed Unworn Mall hand-ins."}
-          </p>
-        </div>
       </div>
 
       {/* Simple editorial usage summary bar */}
@@ -114,14 +92,14 @@ export default function WalletPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-heading text-lg font-medium text-ink">Balance allocation</h2>
           <span className="text-xs text-muted tabular-nums">
-            Total ledger sum: {wallet.available + wallet.held + wallet.locked} tok
+            Total ledger sum: {wallet.available + wallet.held} tok
           </span>
         </div>
 
         <div
           className="flex h-4 w-full overflow-hidden rounded-full border border-line bg-paper"
           role="img"
-          aria-label={`Available ${availablePct}%, Held ${heldPct}%, Locked ${lockedPct}%`}
+          aria-label={`Available ${availablePct}%, Held ${heldPct}%`}
         >
           <div
             style={{ width: `${availablePct}%` }}
@@ -130,10 +108,6 @@ export default function WalletPage() {
           <div
             style={{ width: `${heldPct}%` }}
             className="bg-token-gold transition-all duration-300"
-          />
-          <div
-            style={{ width: `${lockedPct}%` }}
-            className="bg-line transition-all duration-300"
           />
         </div>
 
@@ -145,10 +119,6 @@ export default function WalletPage() {
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-token-gold" />
             Held ({heldPct}%)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-line" />
-            Locked ({lockedPct}%)
           </span>
         </div>
       </section>

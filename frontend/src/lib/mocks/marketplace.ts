@@ -93,7 +93,6 @@ export interface WalletLedgerEntry {
   id: string;
   type:
     | "grant"
-    | "unlock"
     | "hold"
     | "release"
     | "transfer_out"
@@ -663,7 +662,7 @@ export const INITIAL_EXCHANGES: ExchangeItem[] = [
   },
 ];
 
-export const INITIAL_LEDGER: WalletLedgerEntry[] = [];
+export const INITIAL_LEDGER: WalletLedgerEntry[] = [
   {
     id: "led-4",
     type: "hold",

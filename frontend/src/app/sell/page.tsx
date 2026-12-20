@@ -41,46 +41,6 @@ interface UploadedPhoto {
   url: string;
 }
 
-interface PrecheckResult {
-  integrityPassed: boolean;
-  integrityReason: string;
-  defectLabel: "no_defect" | "defect";
-  defectClass: "clean" | "stain" | "tear" | "crease";
-  confidence: number;
-  conditionMismatch: boolean;
-  contested: boolean;
-  suggestedLow: number;
-  suggestedHigh: number;
-  stub: true;
-}
-
-function deterministicDefectFromNames(
-  names: string[],
-  declared: GarmentCondition
-): Omit<PrecheckResult, "integrityPassed" | "integrityReason" | "contested" | "suggestedLow" | "suggestedHigh"> {
-  const joined = names.join("|").toLowerCase();
-  let hash = 0;
-  for (let i = 0; i < joined.length; i += 1) {
-    hash = (hash * 31 + joined.charCodeAt(i)) >>> 0;
-  }
-
-  const classes: ("stain" | "tear" | "crease")[] = ["stain", "tear", "crease"];
-  const forceDefect = joined.includes("stain") || joined.includes("tear") || joined.includes("corduroy") || hash % 3 === 0;
-  const defectClass = forceDefect ? classes[hash % classes.length] : "clean";
-  const defectLabel = forceDefect ? "defect" : "no_defect";
-  const confidence = Number((0.76 + (hash % 21) / 100).toFixed(2));
-  const conditionMismatch =
-    defectLabel === "defect" && (declared === "new" || declared === "like_new");
-
-  return {
-    defectLabel,
-    defectClass,
-    confidence,
-    conditionMismatch,
-    stub: true,
-  };
-}
-
 export default function SellPage() {
   const router = useRouter();
   const { toast } = useToast();
@@ -96,10 +56,6 @@ export default function SellPage() {
   const [acceptsBids, setAcceptsBids] = React.useState(true);
   const [acceptsSwap, setAcceptsSwap] = React.useState(true);
   const [startingBid, setStartingBid] = React.useState("24");
-  const [simulateIntegrityFail, setSimulateIntegrityFail] = React.useState(false);
-
-  const [precheck, setPrecheck] = React.useState<PrecheckResult | null>(null);
-  const [checking, setChecking] = React.useState(false);
 
   const bidRange = STARTING_BID_TABLE[category][condition];
 
@@ -115,7 +71,6 @@ export default function SellPage() {
       });
     });
     setPhotos((prev) => [...prev, ...next].slice(0, 6));
-    setPrecheck(null);
   }
 
   function addSamplePhotos() {
@@ -123,7 +78,6 @@ export default function SellPage() {
       { id: "sample-1", name: "linen-overshirt.jpg", url: "/demo/linen-overshirt.jpg" },
       { id: "sample-2", name: "oatmeal-cardigan.jpg", url: "/demo/oatmeal-cardigan.jpg" },
     ]);
-    setPrecheck(null);
   }
 
   function movePhoto(index: number, delta: -1 | 1) {
@@ -139,57 +93,18 @@ export default function SellPage() {
 
   function removePhoto(id: string) {
     setPhotos((prev) => prev.filter((p) => p.id !== id));
-    setPrecheck(null);
-  }
-
-  function runPrecheck(overrideCondition?: GarmentCondition) {
-    if (photos.length < 2) {
-      toast({
-        title: "Add at least 2 photos",
-        description: "Clear front and detail photos are required before checking.",
-        variant: "destructive",
-      });
-      return;
-    }
-    const targetCondition = overrideCondition ?? condition;
-    setChecking(true);
-    setTimeout(() => {
-      const defect = deterministicDefectFromNames(
-        photos.map((p) => p.name),
-        targetCondition
-      );
-      const range = STARTING_BID_TABLE[category][targetCondition];
-      setPrecheck({
-        ...defect,
-        integrityPassed: !simulateIntegrityFail,
-        integrityReason: simulateIntegrityFail
-          ? "Simulated X-Force-Integrity-Fail check triggered."
-          : "Original garment photos verified (stub integrity service).",
-        contested: false,
-        suggestedLow: range.low,
-        suggestedHigh: range.high,
-      });
-      setChecking(false);
-    }, 300);
-  }
-
-  function handleCorrectCondition() {
-    setCondition("good");
-    runPrecheck("good");
-    toast({ title: "Condition updated to Good", variant: "success" });
-  }
-
-  function handleContestResult() {
-    setPrecheck((prev) => (prev ? { ...prev, contested: true, conditionMismatch: false } : prev));
-    toast({
-      title: "Result contested",
-      description: "Marked for buyer transparency alongside your declared condition.",
-    });
   }
 
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
-    if (!precheck || !precheck.integrityPassed) return;
+    if (photos.length < 2) {
+      toast({
+        title: "Add at least 2 photos",
+        description: "Clear front and detail photos are required before publishing.",
+        variant: "destructive",
+      });
+      return;
+    }
     const numericStart = acceptsBids ? Number(startingBid) || bidRange.low : null;
     if (numericStart !== null && numericStart > economySettings.max_starting_bid) {
       toast({
@@ -249,7 +164,7 @@ export default function SellPage() {
       <PageHeader
         eyebrow="Create listing"
         title="List a garment"
-        description="Upload at least two clear photos, run the condition precheck, and choose whether to accept token bids, direct swaps, or both."
+        description="Upload at least two clear photos and choose whether to accept token bids, direct swaps, or both."
         action={<Badge variant="outline">Preview + Demo model stub</Badge>}
       />
 
@@ -379,7 +294,6 @@ export default function SellPage() {
                   value={category}
                   onValueChange={(v) => {
                     setCategory(v as CategorySlug);
-                    setPrecheck(null);
                   }}
                 >
                   <SelectTrigger id="sell-category">
@@ -415,7 +329,6 @@ export default function SellPage() {
                   value={condition}
                   onValueChange={(v) => {
                     setCondition(v as GarmentCondition);
-                    setPrecheck(null);
                   }}
                 >
                   <SelectTrigger id="sell-condition">
@@ -482,115 +395,24 @@ export default function SellPage() {
           <div className="sticky top-24 space-y-4 rounded-[10px] border border-line bg-surface p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-heading text-xl font-medium text-ink">
-                3. Condition check
+                3. Publish summary
               </h2>
-              <Badge variant="outline">Demo model</Badge>
             </div>
 
-            <p className="text-xs leading-relaxed text-muted">
-              Runs the listing integrity service and defect classifier stub before publishing.
-              The trained PyTorch CNN replaces this stub in Phase 2.
-            </p>
-
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                checked={simulateIntegrityFail}
-                onChange={(e) => {
-                  setSimulateIntegrityFail(e.target.checked);
-                  setPrecheck(null);
-                }}
-                className="accent-[#B3382C]"
-              />
-              <span>Simulate integrity failure (test X-Force-Integrity-Fail)</span>
-            </label>
-
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full"
-              onClick={() => runPrecheck()}
-              disabled={checking}
-            >
-              {checking ? "Running precheck..." : "Run condition & integrity check"}
-            </Button>
-
-            {precheck ? (
-              <div className="space-y-3 border-t border-line pt-4">
-                {/* Integrity result */}
-                <div
-                  className={cn(
-                    "flex items-start gap-2.5 rounded-[10px] border p-3 text-xs",
-                    precheck.integrityPassed
-                      ? "border-success/30 bg-success/10 text-success"
-                      : "border-danger/35 bg-danger/5 text-danger"
-                  )}
-                >
-                  {precheck.integrityPassed ? (
-                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <div>
-                    <p className="font-semibold">
-                      {precheck.integrityPassed ? "Integrity check passed" : "Integrity check failed"}
-                    </p>
-                    <p className="mt-0.5 text-ink">{precheck.integrityReason}</p>
-                  </div>
-                </div>
-
-                {/* Defect stub output */}
-                <div className="rounded-[10px] border border-line bg-paper p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-ink">
-                      Classifier: <code>{precheck.defectLabel}</code> ({precheck.defectClass})
-                    </span>
-                    <span className="tabular-nums text-muted">
-                      {Math.round(precheck.confidence * 100)}% conf.
-                    </span>
-                  </div>
-                  <p className="mt-1 text-muted tabular-nums">
-                    Recommended starting bid: {precheck.suggestedLow}–{precheck.suggestedHigh} tok
-                  </p>
-                </div>
-
-                {/* Mismatch warning */}
-                {precheck.conditionMismatch ? (
-                  <div className="space-y-2.5 rounded-[10px] border border-warning/40 bg-token-gold-soft p-3 text-xs">
-                    <div className="flex items-start gap-2 text-ink">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                      <p>
-                        Potential <strong>{precheck.defectClass}</strong> detected while condition is
-                        set to <strong>{condition.replace("_", " ")}</strong>.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="button" size="sm" onClick={handleCorrectCondition}>
-                        Correct condition
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        onClick={handleContestResult}
-                      >
-                        Contest result
-                      </Button>
-                    </div>
-                  </div>
-                ) : precheck.contested ? (
-                  <p className="flex items-center gap-1.5 text-xs text-primary">
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Defect check contested and noted on listing.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
+            <div className="rounded-[10px] border border-line bg-paper p-3 text-xs">
+              <p className="font-medium text-ink">
+                Suggested starting bid: {bidRange.low}–{bidRange.high} tok
+              </p>
+              <p className="mt-1 text-muted">
+                Listings publish directly without automated photo checks. Buyers inspect garments
+                at handover.
+              </p>
+            </div>
 
             <Button
               type="submit"
               className="w-full"
-              disabled={!precheck || !precheck.integrityPassed || !title.trim() || !description.trim()}
+              disabled={photos.length < 2 || !title.trim() || !description.trim()}
             >
               Publish garment
             </Button>

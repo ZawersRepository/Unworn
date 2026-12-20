@@ -465,7 +465,7 @@ export default function DesignSystemPage() {
                 <span>AI-checked honesty rule</span>
               </div>
               <p className="mt-1.5 leading-relaxed">
-                Stubbed services (defect model, integrity check, Turnstile, email provider) always
+                Stubbed services (Mall Quality Model, Turnstile, email provider) always
                 surface a clear <code>Demo model</code> or <code>Preview data</code> label in the
                 UI rather than pretending to be production ML.
               </p>

@@ -272,10 +272,6 @@ export default function MePage() {
               <span className="text-sm text-muted">Held in escrow</span>
               <TokenTag amount={me.wallet.held} variant="held" />
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted">Locked balance</span>
-              <TokenTag amount={me.wallet.locked} variant="locked" />
-            </div>
           </div>
 
           <Button variant="secondary" className="w-full" asChild>

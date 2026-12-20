@@ -37,7 +37,6 @@ export default function RegisterPage() {
   const [turnstileToken, setTurnstileToken] = React.useState("1x00000000000000000000AA");
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = React.useState<string | null>(null);
-  const [lockedAmount, setLockedAmount] = React.useState<number>(50);
   const [resending, setResending] = React.useState(false);
 
   const {
@@ -74,7 +73,6 @@ export default function RegisterPage() {
         return;
       }
 
-      setLockedAmount(data.wallet_locked);
       setRegisteredEmail(data.email);
       toast({
         title: "Account created",
@@ -123,9 +121,9 @@ export default function RegisterPage() {
               <div className="space-y-2 text-sm text-ink">
                 <p className="font-medium">Your wallet starts at 0 tokens</p>
                 <div className="flex items-center gap-2">
-                  <TokenTag amount={lockedAmount} variant="locked" />
+                  <TokenTag amount={0} variant="compact" />
                   <span className="text-xs text-muted">
-                    unlocks after your first verified listing
+                    earn tokens by handing in garments at the Unworn Mall
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-muted">
