@@ -18,7 +18,7 @@ from app.services.security import (
     password_needs_rehash,
     verify_password,
 )
-from app.services.wallet import create_wallet_with_grant
+from app.services.wallet import create_wallet
 
 
 def normalize_email(email: str) -> str:
@@ -104,7 +104,7 @@ def register_user(
     )
     db.add(profile)
 
-    wallet = create_wallet_with_grant(db, user.id)
+    wallet = create_wallet(db, user.id)
     raw_verify_token = _create_email_token(
         db,
         user.id,

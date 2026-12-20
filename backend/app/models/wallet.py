@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Uuid
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -36,6 +36,15 @@ class TokenLedger(Base):
     """Append-only token ledger. Never update rows after creation."""
 
     __tablename__ = "token_ledger"
+    __table_args__ = (
+        UniqueConstraint(
+            "wallet_id",
+            "type",
+            "ref_type",
+            "ref_id",
+            name="uq_token_ledger_idempotency",
+        ),
+    )
 
     wallet_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

@@ -17,6 +17,7 @@ from app.errors import (
 )
 from app.rate_limit import limiter
 from app.routers.auth import router as auth_router
+from app.routers.listings import router as listings_router
 from app.routers.me import router as me_router
 from app.schemas.common import ErrorResponse
 
@@ -54,6 +55,7 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
 app.include_router(auth_router)
 app.include_router(me_router)
+app.include_router(listings_router)
 
 media_path = Path(settings.media_dir)
 media_path.mkdir(parents=True, exist_ok=True)

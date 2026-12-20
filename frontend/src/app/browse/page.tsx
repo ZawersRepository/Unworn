@@ -25,30 +25,42 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { usePreviewStore } from "@/lib/mocks/store";
+import { useListings, type ListingSummary } from "@/lib/api/listings";
 
 const CATEGORIES = [
   { value: "all", label: "All categories" },
   { value: "tops", label: "Tops & knitwear" },
   { value: "bottoms", label: "Bottoms & denim" },
   { value: "outerwear", label: "Outerwear" },
-  { value: "dresses_traditional", label: "Dresses & traditional" },
+  { value: "dresses", label: "Dresses & traditional" },
 ];
 
 const CONDITIONS = [
   { value: "all", label: "Any condition" },
-  { value: "new", label: "New with tags" },
-  { value: "like_new", label: "Like new" },
-  { value: "good", label: "Good" },
-  { value: "fair", label: "Fair" },
+  { value: "New", label: "New with tags" },
+  { value: "Like New", label: "Like new" },
+  { value: "Good", label: "Good" },
+  { value: "Fair", label: "Fair" },
 ];
 
 const SIZES = ["all", "XS", "S", "M", "L", "XL", "30", "32"];
 
+function toCardCondition(cond: ListingSummary["condition"]) {
+  switch (cond) {
+    case "New":
+      return "new" as const;
+    case "Like New":
+      return "like_new" as const;
+    case "Good":
+      return "good" as const;
+    default:
+      return "fair" as const;
+  }
+}
+
 function BrowseContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { listings, toggleLike, toggleSave } = usePreviewStore();
 
   const q = searchParams.get("q") ?? "";
   const category = searchParams.get("category") ?? "all";
@@ -80,38 +92,41 @@ function BrowseContent() {
     router.replace("/browse", { scroll: false });
   }
 
-  const filtered = React.useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const list = listings.filter((item) => {
-      if (item.status !== "published") return false;
-      if (needle) {
-        const hay = `${item.title} ${item.description} ${item.city}`.toLowerCase();
-        if (!hay.includes(needle)) return false;
-      }
-      if (category !== "all" && item.category !== category) return false;
-      if (condition !== "all" && item.condition !== condition) return false;
-      if (size !== "all" && item.size.toLowerCase() !== size.toLowerCase()) return false;
-      if (accepts === "bids" && !item.acceptsBids) return false;
-      if (accepts === "swap" && !item.acceptsSwap) return false;
-      return true;
-    });
+  const offerType =
+    accepts === "bids" ? "bid" : accepts === "swap" ? "swap" : undefined;
 
-    const sorted = [...list];
-    if (sort === "likes") {
-      sorted.sort((a, b) => b.likeCount - a.likeCount);
-    } else if (sort === "tokens_low") {
-      sorted.sort(
-        (a, b) => (a.highestBidOrStart ?? 999) - (b.highestBidOrStart ?? 999)
-      );
-    } else if (sort === "tokens_high") {
-      sorted.sort(
-        (a, b) => (b.highestBidOrStart ?? -1) - (a.highestBidOrStart ?? -1)
-      );
-    } else {
-      sorted.sort((a, b) => Number(Boolean(b.mutualMatch)) - Number(Boolean(a.mutualMatch)));
-    }
-    return sorted;
-  }, [accepts, category, condition, listings, q, size, sort]);
+  const { data: listingsData, isLoading, isError, error } = useListings({
+    q: q.trim() || undefined,
+    category: category !== "all" ? category : undefined,
+    size: size !== "all" ? size : undefined,
+    condition: condition !== "all" ? condition : undefined,
+    offer_type: offerType,
+    page: 1,
+    page_size: 20,
+  });
+
+  const filtered = React.useMemo(() => {
+    const items = listingsData?.items ?? [];
+    return items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      size: item.size,
+      condition: toCardCondition(item.condition),
+      city: item.approximate_area ?? "Islamabad",
+      photoUrl:
+        item.main_photo_url ??
+        "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=600&auto=format&fit=crop&q=60",
+      acceptsSwap: item.accepts_swaps,
+      acceptsBids: item.accepts_bids,
+      highestBidOrStart: item.starting_bid ?? undefined,
+      sellerName: item.seller_display_name,
+      likeCount: 0,
+      liked: false,
+      saved: false,
+      href: `/listings/${item.id}`,
+    }));
+  }, [listingsData]);
 
   const activeFilterCount = [
     q.trim() ? 1 : 0,
@@ -282,7 +297,14 @@ function BrowseContent() {
         </aside>
 
         <div className="lg:col-span-9">
-          {filtered.length === 0 ? (
+          {isLoading ? (
+            <div className="py-12 text-sm text-muted">Loading rack...</div>
+          ) : isError ? (
+            <EmptyState
+              title="Could not load listings"
+              description={error instanceof Error ? error.message : "Please log in to browse the marketplace."}
+            />
+          ) : filtered.length === 0 ? (
             <EmptyState
               title="No garments match those filters"
               description="Try widening the size or condition filters to explore more items from the community."
@@ -298,8 +320,6 @@ function BrowseContent() {
                 <ListingCard
                   key={item.id}
                   item={item}
-                  onToggleLike={toggleLike}
-                  onToggleSave={toggleSave}
                 />
               ))}
             </div>

@@ -31,6 +31,7 @@ import {
   type CategorySlug,
   type FullListing,
 } from "@/lib/mocks/marketplace";
+import { useCreateListing } from "@/lib/api/listings";
 import { usePreviewStore } from "@/lib/mocks/store";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +84,8 @@ function deterministicDefectFromNames(
 export default function SellPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const { addListing, economySettings } = usePreviewStore();
+  const { economySettings } = usePreviewStore();
+  const createListing = useCreateListing();
 
   const [photos, setPhotos] = React.useState<UploadedPhoto[]>([]);
   const [title, setTitle] = React.useState("");
@@ -185,7 +187,7 @@ export default function SellPage() {
     });
   }
 
-  function handlePublish(e: React.FormEvent) {
+  async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!precheck || !precheck.integrityPassed) return;
     const numericStart = acceptsBids ? Number(startingBid) || bidRange.low : null;
@@ -198,71 +200,48 @@ export default function SellPage() {
       return;
     }
 
-    const id = `item-${Date.now()}`;
-    const newListing: FullListing = {
-      id,
-      title: title.trim(),
-      description: description.trim(),
-      category,
-      size: size.trim(),
-      condition,
-      imageUrl: photos[0].url,
-      images: photos.map((p) => p.url),
-      imageAlt: `${title.trim()} — primary photograph`,
-      highestBidOrStart: numericStart,
-      startingBid: numericStart,
-      minBid: numericStart,
-      acceptsBids,
-      acceptsSwap,
-      mutualMatch: false,
-      aiChecked: precheck.defectLabel === "no_defect" && !precheck.conditionMismatch,
-      likeCount: 0,
-      liked: false,
-      saved: false,
-      sellerId: "current-user",
-      sellerName: "You (Demo Wardrobe)",
-      sellerAvatarInitials: "YW",
-      sellerJoined: "Dec 2025",
-      sellerExchanges: 1,
-      sellerRating: 5.0,
-      city: "Lahore",
-      latApprox: 31.52,
-      lngApprox: 74.35,
-      status: "published",
-      createdAt: "Just now",
-      defectStubResult: {
-        label: precheck.defectLabel,
-        defectClass: precheck.defectClass,
-        confidence: precheck.confidence,
-        stub: true,
-      },
-      passport: [
-        {
-          position: 1,
-          ownerName: "You",
-          city: "Lahore",
-          acquiredAt: "Today",
-          note: "Original lister",
-          isOriginal: true,
-          isCurrent: true,
-        },
-      ],
-      impact: {
-        co2KgLow: 4.5,
-        co2KgHigh: 9.0,
-        waterLitersLow: 1600,
-        waterLitersHigh: 2900,
-        source: "Placeholder LCA range — verify against WRAP / Ellen MacArthur Foundation figures.",
-      },
-    };
+    const mappedCondition =
+      condition === "new"
+        ? "New"
+        : condition === "like_new"
+          ? "Like New"
+          : condition === "good"
+            ? "Good"
+            : "Fair";
+    const mappedCategory =
+      category === "dresses_traditional" ? "dresses" : category;
 
-    addListing(newListing);
-    toast({
-      title: "Garment published",
-      description: "Listed on the rack. Check your item page.",
-      variant: "success",
-    });
-    router.push(`/listing/${id}`);
+    try {
+      const created = await createListing.mutateAsync({
+        title: title.trim(),
+        description: description.trim(),
+        category: mappedCategory as "tops" | "bottoms" | "outerwear" | "dresses",
+        size: size.trim(),
+        condition: mappedCondition,
+        accepts_swaps: acceptsSwap,
+        accepts_bids: acceptsBids,
+        starting_bid: numericStart,
+        genuine_confirmed: true,
+        approximate_area: "Islamabad",
+        status: "active",
+        photos: photos.map((p, idx) => ({
+          url: p.url,
+          role: idx === 0 ? "front" : idx === 1 ? "back" : "extra",
+        })),
+      });
+      toast({
+        title: "Garment published",
+        description: "Listed on the rack. Check your item page.",
+        variant: "success",
+      });
+      router.push(`/listings/${created.id}`);
+    } catch (err) {
+      toast({
+        title: "Could not publish listing",
+        description: err instanceof Error ? err.message : "Please check your fields and try again.",
+        variant: "destructive",
+      });
+    }
   }
 
   return (
