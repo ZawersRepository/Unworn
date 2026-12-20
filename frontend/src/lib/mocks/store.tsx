@@ -58,6 +58,7 @@ interface PreviewStoreValue {
   markNotificationsRead: () => void;
   resolveDispute: (disputeId: string, outcome: "resolved_refund" | "resolved_release") => void;
   updateEconomySettings: (next: typeof DEFAULT_ECONOMY_SETTINGS) => void;
+  spendTokens: (amount: number, description: string) => { ok: boolean; message: string };
 }
 
 const PreviewStoreContext = React.createContext<PreviewStoreValue | null>(null);
@@ -484,6 +485,38 @@ export function PreviewStoreProvider({ children }: { children: React.ReactNode }
     setEconomySettings(next);
   }, []);
 
+  const spendTokens = React.useCallback(
+    (amount: number, description: string): { ok: boolean; message: string } => {
+      if (amount <= 0) {
+        return { ok: false, message: "Amount must be greater than zero." };
+      }
+      if (wallet.available < amount) {
+        return {
+          ok: false,
+          message: `You need ${amount} tokens, but your available balance is ${wallet.available}.`,
+        };
+      }
+      const balanceAfter = wallet.available - amount;
+      setWallet((prev) => ({
+        ...prev,
+        available: prev.available - amount,
+      }));
+      setLedger((prev) => [
+        {
+          id: `led-${Date.now()}`,
+          type: "transfer_out",
+          amount: -amount,
+          balanceAfter,
+          description,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      return { ok: true, message: "Tokens deducted." };
+    },
+    [wallet.available]
+  );
+
   const value = React.useMemo<PreviewStoreValue>(
     () => ({
       listings,
@@ -513,6 +546,7 @@ export function PreviewStoreProvider({ children }: { children: React.ReactNode }
       markNotificationsRead,
       resolveDispute,
       updateEconomySettings,
+      spendTokens,
     }),
     [
       listings,
@@ -542,6 +576,7 @@ export function PreviewStoreProvider({ children }: { children: React.ReactNode }
       markNotificationsRead,
       resolveDispute,
       updateEconomySettings,
+      spendTokens,
     ]
   );
 

@@ -91,11 +91,17 @@ export function TopNav() {
             <Link href="/sell" className={navLinkClass(pathname.startsWith("/sell"))}>
               Sell
             </Link>
+            <Link href="/mall" className={navLinkClass(pathname.startsWith("/mall"))}>
+              Mall
+            </Link>
             <Link href="/map" className={navLinkClass(pathname.startsWith("/map"))}>
               Map
             </Link>
             <Link href="/wallet" className={navLinkClass(pathname.startsWith("/wallet"))}>
               Wallet
+            </Link>
+            <Link href="/plans" className={navLinkClass(pathname.startsWith("/plans"))}>
+              Plans
             </Link>
             <Link href="/exchanges" className={navLinkClass(pathname.startsWith("/exchanges"))}>
               Exchanges
