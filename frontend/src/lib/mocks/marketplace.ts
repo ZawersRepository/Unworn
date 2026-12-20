@@ -663,31 +663,7 @@ export const INITIAL_EXCHANGES: ExchangeItem[] = [
   },
 ];
 
-export const INITIAL_LEDGER: WalletLedgerEntry[] = [
-  {
-    id: "led-1",
-    type: "grant",
-    amount: 50,
-    balanceAfter: 50,
-    description: "Welcome grant (locked until first listing passes check)",
-    createdAt: "5 days ago",
-  },
-  {
-    id: "led-2",
-    type: "unlock",
-    amount: 0,
-    balanceAfter: 50,
-    description: "Unlocked after publishing Sky-Blue Striped Cotton Poplin Shirt",
-    createdAt: "4 days ago",
-  },
-  {
-    id: "led-3",
-    type: "transfer_in",
-    amount: 60,
-    balanceAfter: 110,
-    description: "Escrow released from completed exchange #EX-098",
-    createdAt: "2 days ago",
-  },
+export const INITIAL_LEDGER: WalletLedgerEntry[] = [];
   {
     id: "led-4",
     type: "hold",

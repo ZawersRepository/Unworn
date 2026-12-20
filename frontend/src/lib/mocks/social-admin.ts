@@ -145,7 +145,7 @@ export const MOCK_NOTIFICATIONS: MockNotification[] = [
   },
   {
     id: "n4",
-    title: "50 welcome tokens unlocked",
+    title: "Mall hand-in credited: 35 tokens",
     body: "Your first garment passed the listing integrity check and moved 50 tokens to Available.",
     category: "wallet",
     href: "/wallet",
@@ -236,7 +236,7 @@ export const MOCK_DISPUTES: MockDispute[] = [
 ];
 
 export const DEFAULT_ECONOMY_SETTINGS = {
-  welcome_grant: 50,
+  welcome_grant: 0,
   bid_window_hours: 72,
   return_window_hours: 48,
   auto_confirm_days: 3,

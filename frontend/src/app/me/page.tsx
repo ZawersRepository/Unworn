@@ -273,7 +273,7 @@ export default function MePage() {
               <TokenTag amount={me.wallet.held} variant="held" />
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-sm text-muted">Locked welcome grant</span>
+              <span className="text-sm text-muted">Locked balance</span>
               <TokenTag amount={me.wallet.locked} variant="locked" />
             </div>
           </div>

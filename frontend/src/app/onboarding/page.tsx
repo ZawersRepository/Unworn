@@ -143,9 +143,9 @@ export default function OnboardingPage() {
           </motion.div>
 
           <div className="space-y-2">
-            <Badge variant="gold">Welcome grant reserved</Badge>
+            <Badge variant="gold">Unworn Mall</Badge>
             <h1 className="font-heading text-3xl font-medium text-ink">
-              50 welcome tokens, waiting for your first piece
+              Earn tokens at the Unworn Mall desk
             </h1>
             <p className="mx-auto max-w-md text-sm leading-relaxed text-muted">
               Your tokens sit safely locked until your first listing passes our integrity check.
@@ -306,7 +306,7 @@ export default function OnboardingPage() {
             </div>
 
             <div className="rounded-[10px] border border-dashed border-line bg-paper p-4 text-sm text-muted">
-              Next, we&apos;ll reserve your <strong className="text-ink">50 welcome tokens</strong>{" "}
+              Next, you&apos;ll start with <strong className="text-ink">0 tokens</strong>{" "}
               and open your tailored rack.
             </div>
           </div>
@@ -332,7 +332,7 @@ export default function OnboardingPage() {
             </Button>
           ) : (
             <Button onClick={finishOnboarding} disabled={saving}>
-              {saving ? "Saving..." : "Finish & reveal welcome tokens"}
+              {saving ? "Saving..." : "Finish & go to wardrobe"}
             </Button>
           )}
         </div>

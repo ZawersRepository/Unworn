@@ -91,7 +91,7 @@ export default function WalletPage() {
         <div className="rounded-[10px] border border-line bg-surface p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-muted">
-              Locked welcome grant
+              Locked balance
             </span>
             <Lock className="h-4 w-4 text-muted" aria-hidden="true" />
           </div>
@@ -104,7 +104,7 @@ export default function WalletPage() {
           <p className="mt-2 text-xs text-muted">
             {wallet.locked > 0
               ? "Publish your first verified garment to unlock all 50 tokens."
-              : "Welcome grant unlocked and active in your wardrobe balance."}
+              : "Tokens are earned through staff-confirmed Unworn Mall hand-ins."}
           </p>
         </div>
       </div>

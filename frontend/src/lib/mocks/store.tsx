@@ -70,8 +70,8 @@ export function PreviewStoreProvider({ children }: { children: React.ReactNode }
   const [exchanges, setExchanges] = React.useState<ExchangeItem[]>(INITIAL_EXCHANGES);
   const [ledger, setLedger] = React.useState<WalletLedgerEntry[]>(INITIAL_LEDGER);
   const [wallet, setWallet] = React.useState<PreviewWallet>({
-    available: 12,
-    held: 98,
+    available: 0,
+    held: 0,
     locked: 0,
   });
   const [conversations, setConversations] = React.useState<MockConversation[]>(MOCK_CONVERSATIONS);

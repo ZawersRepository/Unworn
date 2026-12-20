@@ -121,7 +121,7 @@ export default function RegisterPage() {
             <div className="flex items-start gap-3">
               <MailCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
               <div className="space-y-2 text-sm text-ink">
-                <p className="font-medium">Your wallet is ready with locked welcome tokens</p>
+                <p className="font-medium">Your wallet starts at 0 tokens</p>
                 <div className="flex items-center gap-2">
                   <TokenTag amount={lockedAmount} variant="locked" />
                   <span className="text-xs text-muted">
@@ -171,7 +171,7 @@ export default function RegisterPage() {
   return (
     <AuthSplitShell
       title="Join Unworn"
-      subtitle="Create your wardrobe account and start with 50 locked welcome tokens."
+      subtitle="Create your wardrobe account and earn tokens by handing in garments at the Unworn Mall."
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         {serverError ? (

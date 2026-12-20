@@ -25,7 +25,7 @@ export default function HomePage() {
             Give unworn garments a second life, without pricing games.
           </h1>
           <p className="max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-            List clean pieces from your closet to unlock your 50 welcome tokens, place
+            List clean pieces from your closet, earn tokens at the Unworn Mall, place
             escrow-backed bids, or swap directly when wardrobes match.
           </p>
           <div className="flex flex-wrap items-center gap-3">

@@ -37,7 +37,7 @@ export default function MyListingsPage() {
       {mine.length === 0 ? (
         <EmptyState
           title="No listings published yet"
-          description="Publish your first verified garment to unlock your 50 welcome tokens."
+          description="Publish garments from your closet to trade via direct swaps or token bids."
           action={
             <Button asChild>
               <Link href="/sell">Create your first listing</Link>
