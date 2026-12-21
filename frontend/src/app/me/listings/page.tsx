@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -9,32 +9,65 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TokenTag } from "@/components/TokenTag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { usePreviewStore } from "@/lib/mocks/store";
+import { useToast } from "@/components/ui/use-toast";
+import { useDeleteListing, useMyListings } from "@/lib/api/listings";
 
 export default function MyListingsPage() {
-  const { listings, bids, swapOffers } = usePreviewStore();
-  const mine = listings.filter((item) => item.sellerId === "current-user");
+  const { toast } = useToast();
+  const { data: mine, isLoading, isError, error } = useMyListings();
+  const deleteListing = useDeleteListing();
+
+  async function handleDelete(id: string, title: string) {
+    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return;
+    try {
+      await deleteListing.mutateAsync(id);
+      toast({
+        title: "Listing deleted",
+        description: `"${title}" was removed from your wardrobe.`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not delete listing.";
+      toast({
+        title: "Delete failed",
+        description: message,
+        variant: "destructive",
+      });
+    }
+  }
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="Your wardrobe"
         title="My listings"
-        description="Manage garments you have listed, inspect incoming offers, or add a new piece."
+        description="Manage garments you have listed, view status, or add a new piece."
         action={
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">Preview data</Badge>
-            <Button asChild>
-              <Link href="/sell">
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                List a garment
-              </Link>
-            </Button>
-          </div>
+          <Button asChild>
+            <Link href="/sell">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              List a garment
+            </Link>
+          </Button>
         }
       />
 
-      {mine.length === 0 ? (
+      {isLoading ? (
+        <div className="py-12 text-center text-sm text-muted">Loading your listings...</div>
+      ) : isError ? (
+        <EmptyState
+          title="Could not load listings"
+          description={
+            error instanceof Error
+              ? error.message
+              : "Please sign in and try again."
+          }
+          action={
+            <Button asChild>
+              <Link href="/login">Sign in</Link>
+            </Button>
+          }
+        />
+      ) : !mine || mine.length === 0 ? (
         <EmptyState
           title="No listings published yet"
           description="Publish garments from your closet to trade via direct swaps or token bids."
@@ -46,59 +79,63 @@ export default function MyListingsPage() {
         />
       ) : (
         <div className="grid gap-4">
-          {mine.map((item) => {
-            const openBids = bids.filter(
-              (b) => b.listingId === item.id && b.status === "active"
-            ).length;
-            const openSwaps = swapOffers.filter(
-              (s) =>
-                s.listingId === item.id &&
-                (s.status === "requested" || s.status === "item_selected")
-            ).length;
-
-            return (
-              <div
-                key={item.id}
-                className="flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-4">
+          {mine.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-col gap-4 rounded-[10px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-center gap-4">
+                {item.main_photo_url ? (
                   <img
-                    src={item.imageUrl}
-                    alt={item.imageAlt}
+                    src={item.main_photo_url}
+                    alt={item.title}
                     className="h-24 w-20 shrink-0 rounded-[8px] object-cover"
                   />
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={`/listing/${item.id}`}
-                        className="font-heading text-lg font-medium text-ink hover:text-primary"
-                      >
-                        {item.title}
-                      </Link>
-                      <StatusBadge status={item.status} />
-                    </div>
-                    <p className="text-xs text-muted">
-                      Size {item.size} • {item.condition.replace("_", " ")} •{" "}
-                      <span className="tabular-nums">
-                        {openBids} active bids, {openSwaps} swap offers
-                      </span>
-                    </p>
+                ) : (
+                  <div className="flex h-24 w-20 shrink-0 items-center justify-center rounded-[8px] bg-surface-muted text-xs text-muted">
+                    No photo
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 sm:justify-end">
-                  {item.highestBidOrStart !== null ? (
-                    <TokenTag amount={item.highestBidOrStart} />
-                  ) : (
-                    <Badge variant="sage">Swap only</Badge>
-                  )}
-                  <Button variant="secondary" size="sm" asChild>
-                    <Link href={`/listing/${item.id}`}>View offers</Link>
-                  </Button>
+                )}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/listings/${item.id}`}
+                      className="font-heading text-lg font-medium text-ink hover:text-primary"
+                    >
+                      {item.title}
+                    </Link>
+                    <StatusBadge status={item.status} />
+                  </div>
+                  <p className="text-xs text-muted">
+                    Size {item.size} • {item.condition} •{" "}
+                    <span className="capitalize">{item.category}</span>
+                  </p>
                 </div>
               </div>
-            );
-          })}
+
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
+                {item.accepts_bids && item.starting_bid !== null ? (
+                  <TokenTag amount={item.starting_bid} />
+                ) : (
+                  <Badge variant="sage">Swap only</Badge>
+                )}
+                <Button variant="secondary" size="sm" asChild>
+                  <Link href={`/listings/${item.id}`}>View listing</Link>
+                </Button>
+                {(item.status === "active" || item.status === "draft") && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(item.id, item.title)}
+                    disabled={deleteListing.isPending}
+                    aria-label={`Delete ${item.title}`}
+                  >
+                    <Trash2 className="h-4 w-4 text-muted hover:text-destructive" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

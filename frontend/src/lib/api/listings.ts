@@ -23,6 +23,7 @@ export interface ListingSummary {
   starting_bid: number | null;
   approximate_area: string | null;
   main_photo_url: string | null;
+  photos: ListingPhoto[];
   seller_id: string;
   seller_display_name: string;
   published_at: string | null;
@@ -130,6 +131,97 @@ export function useCreateListing() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["listings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
+    },
+  });
+}
+
+export async function uploadListingPhoto(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch("/api/listings/upload-photo", {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw parseApiError(res.status, body);
+  }
+  return (body as { url: string }).url;
+}
+
+export function useMyListings() {
+  return useQuery<ListingSummary[]>({
+    queryKey: ["my-listings"],
+    queryFn: async () => {
+      const res = await fetch("/api/listings/mine", {
+        credentials: "include",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw parseApiError(res.status, body);
+      }
+      return body as ListingSummary[];
+    },
+  });
+}
+
+export interface ListingUpdatePayload {
+  title?: string;
+  description?: string;
+  category?: "tops" | "bottoms" | "outerwear" | "dresses";
+  size?: string;
+  condition?: "New" | "Like New" | "Good" | "Fair";
+  colour?: string | null;
+  accepts_swaps?: boolean;
+  accepts_bids?: boolean;
+  starting_bid?: number | null;
+  approximate_area?: string | null;
+  status?: "draft" | "active";
+  photos?: Array<{ url: string; role: "front" | "back" | "extra" }>;
+}
+
+export function useUpdateListing(listingId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: ListingUpdatePayload) => {
+      const res = await fetch(`/api/listings/${listingId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw parseApiError(res.status, body);
+      }
+      return body as ListingDetail;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
+      queryClient.invalidateQueries({ queryKey: ["listing", listingId] });
+    },
+  });
+}
+
+export function useDeleteListing() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (listingId: string) => {
+      const res = await fetch(`/api/listings/${listingId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw parseApiError(res.status, body);
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
     },
   });
 }

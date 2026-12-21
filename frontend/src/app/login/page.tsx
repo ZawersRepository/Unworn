@@ -64,9 +64,7 @@ function LoginForm() {
       await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
       toast({
         title: `Welcome back, ${data.display_name}`,
-        description: data.email_verified
-          ? "Signed in cleanly."
-          : "Signed in. Confirm your email before listing or bidding.",
+        description: "Signed in. Your session will persist until you sign out.",
         variant: "success",
       });
 

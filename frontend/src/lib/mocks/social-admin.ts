@@ -236,7 +236,6 @@ export const MOCK_DISPUTES: MockDispute[] = [
 ];
 
 export const DEFAULT_ECONOMY_SETTINGS = {
-  welcome_grant: 0,
   bid_window_hours: 72,
   return_window_hours: 48,
   auto_confirm_days: 3,

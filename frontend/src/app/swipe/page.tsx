@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
-import { ArrowLeftRight, Bookmark, Coins, Heart, RotateCcw, X } from "lucide-react";
+import { ArrowLeftRight, Bookmark, Coins, Heart, LayoutGrid, RotateCcw, Undo2, X } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,39 +12,73 @@ import { TokenTag } from "@/components/TokenTag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
-import { usePreviewStore } from "@/lib/mocks/store";
+import { useListings, type ListingSummary } from "@/lib/api/listings";
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 export default function SwipePage() {
   const router = useRouter();
   const { toast } = useToast();
-  const { listings, toggleLike, toggleSave } = usePreviewStore();
+  const { data, isLoading, isError, error } = useListings({
+    page: 1,
+    page_size: 50,
+  });
 
-  const deck = React.useMemo(
-    () => listings.filter((item) => item.status === "published"),
-    [listings]
-  );
+  const [shuffleSeed, setShuffleSeed] = React.useState(0);
+  const deck: ListingSummary[] = React.useMemo(() => {
+    if (!data?.items?.length) return [];
+    return shuffle(data.items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.items, shuffleSeed]);
 
   const [index, setIndex] = React.useState(0);
+  const [photoIndex, setPhotoIndex] = React.useState(0);
   const current = deck[index];
+
+  React.useEffect(() => {
+    setPhotoIndex(0);
+  }, [current?.id]);
+
+  const photos = React.useMemo(() => {
+    if (!current) return [];
+    const ordered = [...(current.photos ?? [])].sort(
+      (a, b) => a.position - b.position
+    );
+    if (ordered.length > 0) return ordered;
+    return current.main_photo_url
+      ? [{ id: "main", url: current.main_photo_url, role: "front" as const, position: 0 }]
+      : [];
+  }, [current]);
 
   const handleAction = React.useCallback(
     (action: "pass" | "like" | "save" | "inspect") => {
       if (!current) return;
       if (action === "like") {
-        if (!current.liked) toggleLike(current.id);
-        toast({ title: `Liked ${current.title}`, variant: "success" });
+        toast({
+          title: `Liked ${current.title}`,
+          description: "Session preview only — likes are not yet persisted.",
+        });
         setIndex((i) => i + 1);
       } else if (action === "save") {
-        if (!current.saved) toggleSave(current.id);
-        toast({ title: `Saved ${current.title} to wishlist`, variant: "success" });
+        toast({
+          title: `Saved ${current.title}`,
+          description: "Session preview only — wishlist persistence is not yet connected.",
+        });
         setIndex((i) => i + 1);
       } else if (action === "pass") {
         setIndex((i) => i + 1);
       } else if (action === "inspect") {
-        router.push(`/listing/${current.id}`);
+        router.push(`/listings/${current.id}`);
       }
     },
-    [current, router, toast, toggleLike, toggleSave]
+    [current, router, toast]
   );
 
   React.useEffect(() => {
@@ -78,25 +112,70 @@ export default function SwipePage() {
     }
   }
 
+  function handleRestart() {
+    setIndex(0);
+    setShuffleSeed((s) => s + 1);
+  }
+
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <PageHeader
         eyebrow="Quick rack discovery"
         title="Swipe mode"
-        description="Drag or use arrow keys: Left to pass, Right to like, Up to save, Enter to bid or swap."
-        action={<Badge variant="outline">Preview data</Badge>}
+        description="Drag or use arrow keys: Left to pass, Right to like, Up to save, Enter to open listing. Like and save are session-only preview actions."
+        action={
+          <div className="flex items-center gap-2">
+            {deck.length > 0 && current ? (
+              <Badge variant="outline" className="tabular-nums">
+                {Math.max(0, deck.length - index)} left
+              </Badge>
+            ) : null}
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/browse">
+                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+                Grid view
+              </Link>
+            </Button>
+          </div>
+        }
       />
 
-      {!current ? (
+      {isLoading ? (
+        <div className="py-20 text-center text-sm text-muted">Loading listings...</div>
+      ) : isError ? (
         <EmptyState
-          title="You have reached the end of the rack"
-          description="Start from the top or head to Browse to filter by exact size and category."
+          title="Could not load listings"
+          description={
+            error instanceof Error
+              ? error.message
+              : "Check that the backend API and PostgreSQL database are running."
+          }
+          action={
+            <Button variant="secondary" asChild>
+              <Link href="/browse">Go to Browse</Link>
+            </Button>
+          }
+        />
+      ) : !current ? (
+        <EmptyState
+          title={
+            deck.length === 0
+              ? "No active listings yet"
+              : "You have reached the end of the rack"
+          }
+          description={
+            deck.length === 0
+              ? "Publish a listing or seed demo data to populate the marketplace."
+              : "Restart to shuffle the rack again or head to Browse to filter by exact size and category."
+          }
           action={
             <div className="flex gap-3">
-              <Button onClick={() => setIndex(0)}>
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Restart stack
-              </Button>
+              {deck.length > 0 && (
+                <Button onClick={handleRestart}>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  Restart stack
+                </Button>
+              )}
               <Button variant="secondary" asChild>
                 <Link href="/browse">Browse all</Link>
               </Button>
@@ -118,78 +197,151 @@ export default function SwipePage() {
                 transition={{ duration: 0.2, ease: "easeOut" }}
                 className="flex h-full cursor-grab flex-col overflow-hidden rounded-[10px] border border-line bg-surface active:cursor-grabbing"
               >
-                <div className="relative flex-1 overflow-hidden bg-paper">
-                  <img
-                    src={current.imageUrl}
-                    alt={current.imageAlt}
-                    className="h-full w-full object-cover"
-                  />
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (photos.length > 1) {
+                      setPhotoIndex((photoPosition) =>
+                        (photoPosition + 1) % photos.length
+                      );
+                    }
+                  }}
+                  className="relative flex-1 cursor-pointer bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (photos.length > 1) {
+                        setPhotoIndex((photoPosition) =>
+                          (photoPosition + 1) % photos.length
+                        );
+                      }
+                    }
+                  }}
+                  aria-label={
+                    photos.length > 1
+                      ? `Show next photo for ${current.title}`
+                      : `Photo for ${current.title}`
+                  }
+                >
+                  {photos.length > 0 ? (
+                    <img
+                      key={photos[photoIndex]?.id ?? photoIndex}
+                      src={photos[photoIndex]?.url ?? ""}
+                      alt={`${current.title} — ${photos[photoIndex]?.role ?? "photo"}`}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-sm text-muted">
+                      No photo
+                    </div>
+                  )}
                   <div className="absolute left-3 top-3 flex gap-1.5">
-                    {current.mutualMatch ? (
-                      <Badge variant="terracotta" className="bg-surface/95">
-                        Mutual match
-                      </Badge>
-                    ) : null}
-                    <Badge variant="outline" className="bg-surface/95">
-                      Size {current.size}
-                    </Badge>
+                    {current.accepts_bids && <Badge variant="default">Bids</Badge>}
+                    {current.accepts_swaps && <Badge variant="sage">Swap</Badge>}
                   </div>
+                  {photos.length > 1 ? (
+                    <div
+                      className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2 rounded-full bg-ink/55 px-3 py-2"
+                      aria-label={`Photo ${photoIndex + 1} of ${photos.length}`}
+                    >
+                      {photos.map((photo, dotIndex) => (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setPhotoIndex(dotIndex);
+                          }}
+                          className={`h-2 w-2 rounded-full transition-all ${
+                            dotIndex === photoIndex
+                              ? "w-4 bg-white"
+                              : "bg-white/55 hover:bg-white/80"
+                          }`}
+                          aria-label={`Show photo ${dotIndex + 1} of ${photos.length}`}
+                          aria-current={dotIndex === photoIndex ? "true" : undefined}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
 
-                <div className="flex items-center justify-between gap-4 border-t border-line p-4">
-                  <div className="min-w-0">
-                    <h2 className="truncate font-heading text-xl font-medium text-ink">
-                      {current.title}
-                    </h2>
-                    <p className="text-xs text-muted">
-                      {current.sellerName} • {current.city}
-                    </p>
+                <div className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <Link
+                        href={`/listings/${current.id}`}
+                        className="font-heading text-lg font-medium text-ink hover:text-primary"
+                      >
+                        {current.title}
+                      </Link>
+                      <p className="text-xs text-muted">
+                        Size {current.size} • {current.condition} •{" "}
+                        <span className="capitalize">{current.category}</span>
+                      </p>
+                      <p className="text-xs text-muted">
+                        by {current.seller_display_name}
+                        {current.approximate_area ? ` • ${current.approximate_area}` : ""}
+                      </p>
+                    </div>
+                    {current.accepts_bids && current.starting_bid !== null ? (
+                      <TokenTag amount={current.starting_bid} />
+                    ) : (
+                      <Badge variant="sage">Swap only</Badge>
+                    )}
                   </div>
-                  {current.highestBidOrStart !== null ? (
-                    <TokenTag amount={current.highestBidOrStart} />
-                  ) : (
-                    <Badge variant="sage">Swap open</Badge>
-                  )}
                 </div>
               </motion.article>
             </AnimatePresence>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className="flex items-center justify-center gap-3">
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="icon"
+              disabled={index === 0}
+              onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              aria-label="Undo last swipe"
+              title="Undo last swipe"
+            >
+              <Undo2 className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
               onClick={() => handleAction("pass")}
-              aria-label="Pass garment"
+              aria-label="Pass"
             >
-              <X className="h-4 w-4 text-muted" aria-hidden="true" />
-              Pass
+              <X className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => handleAction("save")}
+              aria-label="Save"
+            >
+              <Bookmark className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="default"
+              size="icon"
+              onClick={() => handleAction("like")}
+              aria-label="Like"
+            >
+              <Heart className="h-5 w-5" />
             </Button>
             <Button
               variant="secondary"
-              onClick={() => handleAction("save")}
-              aria-label="Save to wishlist"
-            >
-              <Bookmark className="h-4 w-4 text-primary" aria-hidden="true" />
-              Save
-            </Button>
-            <Button
-              variant="accent"
-              onClick={() => handleAction("like")}
-              aria-label="Like garment"
-            >
-              <Heart className="h-4 w-4" aria-hidden="true" />
-              Like
-            </Button>
-            <Button
+              size="sm"
               onClick={() => handleAction("inspect")}
-              aria-label="Open listing to bid or swap"
             >
-              {current.acceptsBids ? (
-                <Coins className="h-4 w-4" aria-hidden="true" />
+              {current.accepts_bids ? (
+                <Coins className="mr-1.5 h-4 w-4" />
               ) : (
-                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowLeftRight className="mr-1.5 h-4 w-4" />
               )}
-              Offer
+              View listing
             </Button>
           </div>
         </div>

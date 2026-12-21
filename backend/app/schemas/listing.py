@@ -66,6 +66,7 @@ class ListingSummaryOut(BaseModel):
     starting_bid: int | None
     approximate_area: str | None
     main_photo_url: str | None
+    photos: list[ListingPhotoOut] = Field(default_factory=list)
     seller_id: str
     seller_display_name: str
     published_at: datetime | None

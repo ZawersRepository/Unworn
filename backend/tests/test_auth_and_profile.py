@@ -28,21 +28,15 @@ def _register(client: TestClient, email: str = "amara@example.com", name: str = 
     )
 
 
-def test_register_creates_user_profile_locked_wallet_grant_and_sends_email(
+def test_register_creates_user_profile_zero_wallet_and_sends_email(
     client: TestClient, db_session: Session, emailer: InMemoryEmailer
 ) -> None:
-    # Override welcome_grant setting to verify wallet reads from settings table
-    setting = db_session.scalar(select(Setting).where(Setting.key == "welcome_grant"))
-    assert setting is not None
-    setting.value = "50"
-    db_session.commit()
-
     resp = _register(client)
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert body["email"] == "amara@example.com"
     assert body["email_verified"] is False
-    assert body["wallet_locked"] == 50
+    assert body["wallet_locked"] == 0
     assert body["email_stub"] is True
 
     user = db_session.scalar(select(User).where(User.email == "amara@example.com"))
@@ -53,16 +47,13 @@ def test_register_creates_user_profile_locked_wallet_grant_and_sends_email(
     assert wallet is not None
     assert wallet.available == 0
     assert wallet.held == 0
-    assert wallet.locked == 50
+    assert wallet.locked == 0
 
     ledger = db_session.scalars(
         select(TokenLedger).where(TokenLedger.wallet_id == wallet.id)
     ).all()
-    assert len(ledger) == 1
-    assert ledger[0].type == "grant"
-    assert ledger[0].amount == 50
-    assert ledger[0].balance_after == 50
-    assert wallet.available + wallet.held + wallet.locked == sum(entry.amount for entry in ledger)
+    assert len(ledger) == 0
+    assert wallet.available + wallet.held + wallet.locked == 0
 
     assert len(emailer.sent) == 1
     assert emailer.sent[0].kind == "verify"
@@ -141,7 +132,7 @@ def test_login_allows_unverified_and_dependency_guards_work(
         assert me_resp.status_code == 200
         me = me_resp.json()
         assert me["email_verified"] is False
-        assert me["wallet"]["locked"] == 50
+        assert me["wallet"]["locked"] == 0
 
         # Unverified user blocked from require_verified route
         blocked = client.get("/_test/verified-only")
@@ -343,3 +334,62 @@ def test_delete_me_guard_returns_409_when_open_obligation_exists_and_succeeds_wh
     deleted = client.delete("/me")
     assert deleted.status_code == 200
     assert db_session.scalar(select(User).where(User.email == "deleteguard@example.com")) is None
+
+
+def test_unverified_user_can_create_listing_and_it_is_publicly_browsable(
+    client: TestClient, db_session: Session
+) -> None:
+    registered = _register(client, email="listing@example.com", name="Listing Seller")
+    assert registered.status_code == 201
+
+    login = client.post(
+        "/auth/login",
+        json={"email": "listing@example.com", "password": "StrongPassword!123"},
+    )
+    assert login.status_code == 200
+
+    created = client.post(
+        "/listings",
+        json={
+            "title": "Persistent Market Cardigan",
+            "description": "A persisted cardigan for marketplace recovery testing.",
+            "category": "tops",
+            "size": "M",
+            "condition": "Good",
+            "colour": "Oatmeal",
+            "accepts_swaps": True,
+            "accepts_bids": True,
+            "starting_bid": 20,
+            "genuine_confirmed": True,
+            "approximate_area": "Islamabad",
+            "status": "active",
+            "photos": [
+                {"url": "/media/listings/test-front.jpg", "role": "front"},
+                {"url": "/media/listings/test-back.jpg", "role": "back"},
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    listing_id = created.json()["id"]
+
+    client.post("/auth/logout")
+
+    browse = client.get("/listings?q=Persistent&category=tops&size=M&condition=Good")
+    assert browse.status_code == 200
+    assert browse.json()["total"] >= 1
+    assert any(item["id"] == listing_id for item in browse.json()["items"])
+
+    detail = client.get(f"/listings/{listing_id}")
+    assert detail.status_code == 200
+    assert detail.json()["title"] == "Persistent Market Cardigan"
+    assert len(detail.json()["photos"]) == 2
+
+    db_session.expire_all()
+    mine_login = client.post(
+        "/auth/login",
+        json={"email": "listing@example.com", "password": "StrongPassword!123"},
+    )
+    assert mine_login.status_code == 200
+    mine = client.get("/listings/mine")
+    assert mine.status_code == 200
+    assert any(item["id"] == listing_id for item in mine.json())

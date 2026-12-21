@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 
 const LEDGER_FILTERS = [
   { value: "all", label: "All entries" },
-  { value: "grant", label: "Grants" },
   { value: "hold", label: "Holds" },
   { value: "release", label: "Releases" },
   { value: "transfer_in", label: "Earned" },

@@ -54,7 +54,7 @@ class TokenLedger(Base):
     )
     type: Mapped[str] = mapped_column(
         String(32), nullable=False
-    )  # grant, unlock, hold, release, transfer_out, transfer_in, refund
+    )  # mall_handin_credit, hold, release, transfer_out, transfer_in, refund
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
     ref_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ref_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

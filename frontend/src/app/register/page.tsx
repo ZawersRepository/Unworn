@@ -17,18 +17,29 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/use-toast";
 import { apiClient, parseApiError } from "@/lib/api/client";
 
-const registerSchema = z.object({
-  display_name: z
-    .string()
-    .trim()
-    .min(2, "Display name must be at least 2 characters.")
-    .max(80, "Display name must be 80 characters or fewer."),
-  email: z.string().trim().email("Enter a valid email address."),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters.")
-    .max(128, "Password is too long."),
-});
+const registerSchema = z
+  .object({
+    display_name: z
+      .string()
+      .trim()
+      .min(2, "Display name must be at least 2 characters.")
+      .max(80, "Display name must be 80 characters or fewer."),
+    email: z.string().trim().email("Enter a valid email address."),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128, "Password is too long.")
+      .regex(/[A-Za-z]/, "Password must contain at least one letter.")
+      .regex(/\d/, "Password must contain at least one digit."),
+    confirm_password: z.string().min(1, "Please confirm your password."),
+    accept_terms: z.boolean().refine((val) => val === true, {
+      message: "You must accept the Terms of Service and Privacy Policy.",
+    }),
+  })
+  .refine((data) => data.password === data.confirm_password, {
+    message: "Passwords do not match.",
+    path: ["confirm_password"],
+  });
 
 type RegisterValues = z.infer<typeof registerSchema>;
 
@@ -47,10 +58,18 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { display_name: "", email: "", password: "" },
+    defaultValues: {
+      display_name: "",
+      email: "",
+      password: "",
+      confirm_password: "",
+      accept_terms: false,
+    },
   });
 
   const passwordValue = watch("password");
+  const confirmPasswordValue = watch("confirm_password");
+  const acceptTermsValue = watch("accept_terms");
 
   async function onSubmit(values: RegisterValues) {
     setServerError(null);
@@ -226,7 +245,7 @@ export default function RegisterPage() {
           id="register-password"
           label="Password"
           autoComplete="new-password"
-          placeholder="At least 8 characters"
+          placeholder="At least 8 characters, letter & digit"
           required
           aria-required="true"
           showStrength
@@ -235,9 +254,58 @@ export default function RegisterPage() {
           {...register("password")}
         />
 
+        <p className="-mt-2 text-[11px] text-muted">
+          Must be at least 8 characters and include at least one letter and one number.
+        </p>
+
+        <PasswordField
+          id="register-confirm-password"
+          label="Confirm password"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          required
+          aria-required="true"
+          value={confirmPasswordValue}
+          error={errors.confirm_password?.message}
+          {...register("confirm_password")}
+        />
+
+        <div className="space-y-1">
+          <label
+            htmlFor="register-accept-terms"
+            className="flex items-start gap-2.5 text-xs leading-relaxed text-ink cursor-pointer"
+          >
+            <input
+              id="register-accept-terms"
+              type="checkbox"
+              aria-required="true"
+              aria-invalid={Boolean(errors.accept_terms)}
+              aria-describedby={errors.accept_terms ? "register-accept-terms-error" : undefined}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-line accent-primary cursor-pointer"
+              {...register("accept_terms")}
+            />
+            <span>
+              I agree to the{" "}
+              <Link href="/help" className="font-medium text-primary underline underline-offset-2">
+                Terms of Service &amp; Privacy Policy
+              </Link>{" "}
+              (checked on submission; server-side acceptance logging is not yet enabled).
+            </span>
+          </label>
+          {errors.accept_terms ? (
+            <p id="register-accept-terms-error" role="alert" className="text-xs text-danger">
+              {errors.accept_terms.message}
+            </p>
+          ) : null}
+        </div>
+
         <TurnstileSlot onToken={setTurnstileToken} />
 
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={isSubmitting || !acceptTermsValue}
+        >
           {isSubmitting ? "Creating account..." : "Create account"}
         </Button>
 

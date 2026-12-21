@@ -8,6 +8,7 @@ export type UnwornStatus =
   | "reserved"
   | "exchanged"
   | "removed"
+  | "in_exchange"
   | "active"
   | "won"
   | "lost"
@@ -35,6 +36,7 @@ const STATUS_MAP: Record<
   reserved: { label: "Reserved", variant: "warning" },
   exchanged: { label: "Exchanged", variant: "default" },
   removed: { label: "Removed", variant: "outline" },
+  in_exchange: { label: "In exchange", variant: "warning" },
   active: { label: "Active bid", variant: "sage" },
   won: { label: "Won", variant: "success" },
   lost: { label: "Outbid", variant: "outline" },

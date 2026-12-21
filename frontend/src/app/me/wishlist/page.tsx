@@ -18,8 +18,8 @@ export default function WishlistPage() {
       <PageHeader
         eyebrow="Saved pieces"
         title="Your wishlist"
-        description="Garments you bookmarked while browsing. Tap the bookmark icon anytime to remove a piece."
-        action={<Badge variant="outline">Preview data</Badge>}
+        description="Garments bookmarked in this session. Persistent wishlist storage is not yet connected to the backend."
+        action={<Badge variant="outline">Preview (session-only)</Badge>}
       />
 
       {savedItems.length === 0 ? (

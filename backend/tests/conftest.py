@@ -19,7 +19,6 @@ from app.services.profile import clear_obligation_checkers
 
 def _seed_default_settings(db: Session) -> None:
     defaults = {
-        "welcome_grant": "50",
         "bid_window_hours": "72",
         "return_window_hours": "48",
         "auto_confirm_days": "3",

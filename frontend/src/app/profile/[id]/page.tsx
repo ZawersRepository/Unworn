@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, MapPin, ShieldCheck, Star } from "lucide-react";
 
+import { EmptyState } from "@/components/EmptyState";
 import { ListingCard } from "@/components/ListingCard";
 import { PageHeader } from "@/components/PageHeader";
 import { StitchedDivider } from "@/components/StitchedDivider";
@@ -29,7 +30,7 @@ export default function PublicProfilePage() {
             Back to rack
           </Link>
         </Button>
-        <Badge variant="outline">Preview</Badge>
+        <Badge variant="outline">Preview data (not live)</Badge>
       </div>
 
       <PageHeader
@@ -59,16 +60,28 @@ export default function PublicProfilePage() {
 
       <StitchedDivider label="Active listings" />
 
-      <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {sellerListings.map((item) => (
-          <ListingCard
-            key={item.id}
-            item={item}
-            onToggleLike={toggleLike}
-            onToggleSave={toggleSave}
-          />
-        ))}
-      </section>
+      {sellerListings.length === 0 ? (
+        <EmptyState
+          title="No active listings"
+          description="This preview profile does not have any active listings right now."
+          action={
+            <Button asChild variant="secondary">
+              <Link href="/browse">Browse marketplace</Link>
+            </Button>
+          }
+        />
+      ) : (
+        <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {sellerListings.map((item) => (
+            <ListingCard
+              key={item.id}
+              item={item}
+              onToggleLike={toggleLike}
+              onToggleSave={toggleSave}
+            />
+          ))}
+        </section>
+      )}
 
       <StitchedDivider label="Community reviews" />
 

@@ -128,6 +128,15 @@ def _to_summary(listing: Listing) -> ListingSummaryOut:
         starting_bid=listing.starting_bid,
         approximate_area=listing.approximate_area,
         main_photo_url=main_photo,
+        photos=[
+            ListingPhotoOut(
+                id=str(p.id),
+                url=p.url,
+                role=p.role,
+                position=p.position,
+            )
+            for p in listing.photos
+        ],
         seller_id=str(listing.seller_id),
         seller_display_name=seller_name,
         published_at=listing.published_at,
@@ -142,15 +151,6 @@ def _to_detail(listing: Listing) -> ListingDetailOut:
         description=listing.description,
         colour=listing.colour,
         genuine_confirmed=listing.genuine_confirmed,
-        photos=[
-            ListingPhotoOut(
-                id=str(p.id),
-                url=p.url,
-                role=p.role,
-                position=p.position,
-            )
-            for p in listing.photos
-        ],
         condition_disclaimer=CONDITION_DISCLAIMER,
     )
 
@@ -274,7 +274,7 @@ def list_my_listings(db: Session, seller: User) -> list[ListingSummaryOut]:
     return [_to_summary(row) for row in rows]
 
 
-def get_listing_detail(db: Session, listing_id: uuid.UUID, viewer: User) -> ListingDetailOut:
+def get_listing_detail(db: Session, listing_id: uuid.UUID, viewer: User | None) -> ListingDetailOut:
     listing = db.scalar(
         select(Listing)
         .options(joinedload(Listing.photos), joinedload(Listing.seller).joinedload(User.profile))
@@ -282,7 +282,7 @@ def get_listing_detail(db: Session, listing_id: uuid.UUID, viewer: User) -> List
     )
     if listing is None or listing.status == "removed":
         raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
-    if listing.status == "draft" and listing.seller_id != viewer.id:
+    if listing.status == "draft" and (viewer is None or listing.seller_id != viewer.id):
         raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
     return _to_detail(listing)
 

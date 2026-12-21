@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Layers, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { ListingCard } from "@/components/ListingCard";
@@ -25,6 +26,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useListings, type ListingSummary } from "@/lib/api/listings";
 
 const CATEGORIES = [
@@ -43,7 +45,7 @@ const CONDITIONS = [
   { value: "Fair", label: "Fair" },
 ];
 
-const SIZES = ["all", "XS", "S", "M", "L", "XL", "30", "32"];
+const SIZES = ["all", "XS", "S", "M", "L", "XL", "XXL", "28", "30", "32", "34", "36", "38", "40"];
 
 function toCardCondition(cond: ListingSummary["condition"]) {
   switch (cond) {
@@ -67,7 +69,9 @@ function BrowseContent() {
   const condition = searchParams.get("condition") ?? "all";
   const size = searchParams.get("size") ?? "all";
   const accepts = searchParams.get("accepts") ?? "all";
-  const sort = searchParams.get("sort") ?? "featured";
+  const pageParam = Number(searchParams.get("page") ?? "1");
+  const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
+  const pageSize = 20;
 
   const [searchDraft, setSearchDraft] = React.useState(q);
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -78,10 +82,13 @@ function BrowseContent() {
 
   function setParam(key: string, value: string) {
     const params = new URLSearchParams(searchParams.toString());
-    if (!value || value === "all" || value === "featured") {
+    if (!value || value === "all" || value === "newest") {
       params.delete(key);
     } else {
       params.set(key, value);
+    }
+    if (key !== "page") {
+      params.delete("page");
     }
     const qs = params.toString();
     router.replace(qs ? `/browse?${qs}` : "/browse", { scroll: false });
@@ -101,9 +108,12 @@ function BrowseContent() {
     size: size !== "all" ? size : undefined,
     condition: condition !== "all" ? condition : undefined,
     offer_type: offerType,
-    page: 1,
-    page_size: 20,
+    page,
+    page_size: pageSize,
   });
+
+  const totalListings = listingsData?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalListings / pageSize));
 
   const filtered = React.useMemo(() => {
     const items = listingsData?.items ?? [];
@@ -113,18 +123,14 @@ function BrowseContent() {
       category: item.category,
       size: item.size,
       condition: toCardCondition(item.condition),
-      city: item.approximate_area ?? "Islamabad",
-      photoUrl:
-        item.main_photo_url ??
-        "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=600&auto=format&fit=crop&q=60",
+      approximateArea: item.approximate_area,
+      imageUrl: item.main_photo_url ?? "",
+      imageAlt: item.title,
       acceptsSwap: item.accepts_swaps,
       acceptsBids: item.accepts_bids,
-      highestBidOrStart: item.starting_bid ?? undefined,
+      highestBidOrStart: item.starting_bid ?? null,
       sellerName: item.seller_display_name,
       likeCount: 0,
-      liked: false,
-      saved: false,
-      href: `/listings/${item.id}`,
     }));
   }, [listingsData]);
 
@@ -222,8 +228,22 @@ function BrowseContent() {
       <PageHeader
         eyebrow="Community rack"
         title="Browse garments"
-        description="Pieces open for token bids and direct wardrobe swaps. Mutual matches highlight when a seller's wants align with yours."
-        action={<Badge variant="outline">Preview data</Badge>}
+        description="Active listings open for token bids and direct wardrobe swaps."
+        action={
+          <div className="flex items-center gap-2">
+            {!isLoading && !isError ? (
+              <Badge variant="outline" className="tabular-nums">
+                {totalListings} {totalListings === 1 ? "listing" : "listings"}
+              </Badge>
+            ) : null}
+            <Button variant="secondary" size="sm" asChild>
+              <Link href="/swipe">
+                <Layers className="h-4 w-4" aria-hidden="true" />
+                Swipe mode
+              </Link>
+            </Button>
+          </div>
+        }
       />
 
       {/* Search + Sort + Mobile Drawer */}
@@ -271,19 +291,9 @@ function BrowseContent() {
             </SheetContent>
           </Sheet>
 
-          <div className="w-48">
-            <Select value={sort} onValueChange={(v) => setParam("sort", v)}>
-              <SelectTrigger aria-label="Sort listings">
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="featured">Recommended &amp; matches</SelectItem>
-                <SelectItem value="likes">Most liked</SelectItem>
-                <SelectItem value="tokens_low">Lowest tokens first</SelectItem>
-                <SelectItem value="tokens_high">Highest tokens first</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Badge variant="outline" className="h-10 px-3 text-xs font-normal text-muted">
+            Sorted: Newest first
+          </Badge>
         </div>
       </div>
 
@@ -298,7 +308,21 @@ function BrowseContent() {
 
         <div className="lg:col-span-9">
           {isLoading ? (
-            <div className="py-12 text-sm text-muted">Loading rack...</div>
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading listings">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="overflow-hidden rounded-[10px] border border-line bg-surface"
+                >
+                  <Skeleton className="aspect-[4/5] w-full rounded-none" />
+                  <div className="space-y-2 p-3.5">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-5 w-1/2" />
+                    <Skeleton className="h-6 w-1/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : isError ? (
             <EmptyState
               title="Could not load listings"
@@ -315,13 +339,37 @@ function BrowseContent() {
               }
             />
           ) : (
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((item) => (
-                <ListingCard
-                  key={item.id}
-                  item={item}
-                />
-              ))}
+            <div className="space-y-6">
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {filtered.map((item) => (
+                  <ListingCard key={item.id} item={item} />
+                ))}
+              </div>
+              {totalPages > 1 ? (
+                <div className="flex items-center justify-between border-t border-line pt-4">
+                  <p className="text-xs text-muted tabular-nums">
+                    Page {page} of {totalPages}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page <= 1}
+                      onClick={() => setParam("page", String(page - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page >= totalPages}
+                      onClick={() => setParam("page", String(page + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

@@ -31,7 +31,7 @@ import {
   type CategorySlug,
   type FullListing,
 } from "@/lib/mocks/marketplace";
-import { useCreateListing } from "@/lib/api/listings";
+import { uploadListingPhoto, useCreateListing } from "@/lib/api/listings";
 import { usePreviewStore } from "@/lib/mocks/store";
 import { cn } from "@/lib/utils";
 
@@ -59,18 +59,27 @@ export default function SellPage() {
 
   const bidRange = STARTING_BID_TABLE[category][condition];
 
-  function handleFiles(files: FileList | null) {
+  async function handleFiles(files: FileList | null) {
     if (!files) return;
-    const next: UploadedPhoto[] = [];
-    Array.from(files).forEach((file) => {
-      if (!file.type.startsWith("image/")) return;
-      next.push({
-        id: `${file.name}-${Date.now()}-${Math.random()}`,
-        name: file.name,
-        url: URL.createObjectURL(file),
-      });
-    });
-    setPhotos((prev) => [...prev, ...next].slice(0, 6));
+    const validFiles = Array.from(files)
+      .filter((file) => file.type.startsWith("image/"))
+      .slice(0, Math.max(0, 6 - photos.length));
+
+    for (const file of validFiles) {
+      try {
+        const url = await uploadListingPhoto(file);
+        setPhotos((prev) =>
+          [...prev, { id: `${file.name}-${Date.now()}-${Math.random()}`, name: file.name, url }].slice(0, 6)
+        );
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not upload image.";
+        toast({
+          title: "Photo upload failed",
+          description: message,
+          variant: "destructive",
+        });
+      }
+    }
   }
 
   function addSamplePhotos() {

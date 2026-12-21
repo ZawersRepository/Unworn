@@ -69,6 +69,27 @@ def current_user(
     return user
 
 
+def optional_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> User | None:
+    token = request.cookies.get(ACCESS_COOKIE_NAME)
+    if not token:
+        return None
+    try:
+        payload = decode_access_token(token)
+        if payload.get("type") != "access":
+            return None
+        user_id = uuid.UUID(str(payload["sub"]))
+    except (jwt.PyJWTError, ValueError, KeyError):
+        return None
+
+    user = db.scalar(select(User).where(User.id == user_id))
+    if user is None or user.status != "active":
+        return None
+    return user
+
+
 def require_verified(user: User = Depends(current_user)) -> User:
     if user.email_verified_at is None:
         raise AppError(
