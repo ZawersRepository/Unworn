@@ -1,8 +1,11 @@
 from collections.abc import Callable
+from pathlib import Path
 import uuid
 
 from sqlalchemy import delete, inspect, select, text, update
 from sqlalchemy.orm import Session, joinedload
+
+from app.config import get_settings
 
 from app.db import utcnow
 from app.errors import AppError
@@ -204,6 +207,59 @@ def update_preferences(
         user.onboarding_done = True
 
     db.commit()
+    return build_me_response(_load_full_user(db, user_id))
+
+
+def _delete_local_avatar_file(avatar_path: str | None) -> None:
+    if not avatar_path or not avatar_path.startswith("/media/avatars/"):
+        return
+    filename = Path(avatar_path).name
+    if not filename or filename in {".", ".."}:
+        return
+    target = Path(get_settings().media_dir) / "avatars" / filename
+    try:
+        if target.is_file():
+            target.unlink()
+    except OSError:
+        pass
+
+
+def set_avatar(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    data: bytes,
+    ext: str,
+) -> MeResponse:
+    user = _load_full_user(db, user_id)
+    if user.profile is None:
+        user.profile = Profile(
+            user_id=user.id,
+            display_name=user.email,
+            preferences=default_preferences(),
+        )
+        db.add(user.profile)
+
+    avatars_dir = Path(get_settings().media_dir) / "avatars"
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{ext}"
+    (avatars_dir / filename).write_bytes(data)
+
+    old_avatar = user.profile.avatar_path
+    user.profile.avatar_path = f"/media/avatars/{filename}"
+    db.commit()
+
+    _delete_local_avatar_file(old_avatar)
+    return build_me_response(_load_full_user(db, user_id))
+
+
+def remove_avatar(db: Session, user_id: uuid.UUID) -> MeResponse:
+    user = _load_full_user(db, user_id)
+    if user.profile is not None and user.profile.avatar_path:
+        old_avatar = user.profile.avatar_path
+        user.profile.avatar_path = None
+        db.commit()
+        _delete_local_avatar_file(old_avatar)
     return build_me_response(_load_full_user(db, user_id))
 
 

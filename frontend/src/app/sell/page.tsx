@@ -3,13 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   ImagePlus,
-  ShieldAlert,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 
@@ -29,11 +25,9 @@ import { useToast } from "@/components/ui/use-toast";
 import {
   STARTING_BID_TABLE,
   type CategorySlug,
-  type FullListing,
 } from "@/lib/mocks/marketplace";
 import { uploadListingPhoto, useCreateListing } from "@/lib/api/listings";
 import { usePreviewStore } from "@/lib/mocks/store";
-import { cn } from "@/lib/utils";
 
 interface UploadedPhoto {
   id: string;
@@ -53,9 +47,12 @@ export default function SellPage() {
   const [category, setCategory] = React.useState<CategorySlug>("tops");
   const [size, setSize] = React.useState("M");
   const [condition, setCondition] = React.useState<GarmentCondition>("like_new");
+  const [colour, setColour] = React.useState("");
+  const [approximateArea, setApproximateArea] = React.useState("");
   const [acceptsBids, setAcceptsBids] = React.useState(true);
   const [acceptsSwap, setAcceptsSwap] = React.useState(true);
   const [startingBid, setStartingBid] = React.useState("24");
+  const [genuineConfirmed, setGenuineConfirmed] = React.useState(false);
 
   const bidRange = STARTING_BID_TABLE[category][condition];
 
@@ -104,12 +101,27 @@ export default function SellPage() {
     setPhotos((prev) => prev.filter((p) => p.id !== id));
   }
 
-  async function handlePublish(e: React.FormEvent) {
-    e.preventDefault();
-    if (photos.length < 2) {
+  async function submitListing(status: "draft" | "active") {
+    if (!title.trim()) {
+      toast({
+        title: "Title required",
+        description: "Add a short title before saving.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (status === "active" && photos.length < 2) {
       toast({
         title: "Add at least 2 photos",
-        description: "Clear front and detail photos are required before publishing.",
+        description: "Clear front and back photos are required before publishing.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (status === "active" && !genuineConfirmed) {
+      toast({
+        title: "Confirmation required",
+        description: "Confirm the item is genuine before publishing.",
         variant: "destructive",
       });
       return;
@@ -142,30 +154,39 @@ export default function SellPage() {
         category: mappedCategory as "tops" | "bottoms" | "outerwear" | "dresses",
         size: size.trim(),
         condition: mappedCondition,
+        colour: colour.trim() || null,
         accepts_swaps: acceptsSwap,
         accepts_bids: acceptsBids,
         starting_bid: numericStart,
-        genuine_confirmed: true,
-        approximate_area: "Islamabad",
-        status: "active",
+        genuine_confirmed: genuineConfirmed,
+        approximate_area: approximateArea.trim() || null,
+        status,
         photos: photos.map((p, idx) => ({
           url: p.url,
           role: idx === 0 ? "front" : idx === 1 ? "back" : "extra",
         })),
       });
       toast({
-        title: "Garment published",
-        description: "Listed on the rack. Check your item page.",
+        title: status === "draft" ? "Draft saved" : "Garment published",
+        description:
+          status === "draft"
+            ? "Saved to your wardrobe. You can edit and publish it later."
+            : "Listed on the rack. Check your item page.",
         variant: "success",
       });
-      router.push(`/listings/${created.id}`);
+      router.push(status === "draft" ? `/listings/${created.id}/edit` : `/listings/${created.id}`);
     } catch (err) {
       toast({
-        title: "Could not publish listing",
+        title: status === "draft" ? "Could not save draft" : "Could not publish listing",
         description: err instanceof Error ? err.message : "Please check your fields and try again.",
         variant: "destructive",
       });
     }
+  }
+
+  async function handlePublish(e: React.FormEvent) {
+    e.preventDefault();
+    await submitListing("active");
   }
 
   return (
@@ -353,6 +374,34 @@ export default function SellPage() {
               </div>
             </div>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="sell-colour" className="block text-xs font-medium text-ink">
+                  Colour (optional)
+                </label>
+                <Input
+                  id="sell-colour"
+                  value={colour}
+                  onChange={(e) => setColour(e.target.value)}
+                  placeholder="Olive green"
+                  maxLength={40}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="sell-area" className="block text-xs font-medium text-ink">
+                  Approximate area (never exact address)
+                </label>
+                <Input
+                  id="sell-area"
+                  value={approximateArea}
+                  onChange={(e) => setApproximateArea(e.target.value)}
+                  placeholder="F-7, Islamabad"
+                  maxLength={120}
+                />
+              </div>
+            </div>
+
             <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2.5 rounded-[10px] border border-line bg-paper px-3.5 py-2.5 text-sm">
                 <input
@@ -418,13 +467,42 @@ export default function SellPage() {
               </p>
             </div>
 
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={photos.length < 2 || !title.trim() || !description.trim()}
-            >
-              Publish garment
-            </Button>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line bg-paper px-3.5 py-2.5 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={genuineConfirmed}
+                onChange={(e) => setGenuineConfirmed(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#1F4D3A]"
+              />
+              <span>
+                I confirm this garment is genuine and described accurately. Required to publish.
+              </span>
+            </label>
+
+            <div className="space-y-2">
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={
+                  createListing.isPending ||
+                  photos.length < 2 ||
+                  !title.trim() ||
+                  !description.trim() ||
+                  !genuineConfirmed
+                }
+              >
+                {createListing.isPending ? "Saving..." : "Publish garment"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                disabled={createListing.isPending || !title.trim()}
+                onClick={() => submitListing("draft")}
+              >
+                Save as draft
+              </Button>
+            </div>
           </div>
         </aside>
       </form>

@@ -73,3 +73,13 @@ class WantsResponse(BaseModel):
 
 class WantsPutRequest(BaseModel):
     items: list[WantItemSchema] = Field(default_factory=list, max_length=25)
+
+
+class PublicProfileResponse(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    avatar_path: str | None = None
+    bio: str | None = None
+    city: str | None = None
+    joined_at: datetime
+    active_listings_count: int = 0

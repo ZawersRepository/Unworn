@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Bookmark,
+  Camera,
   HeartHandshake,
   Leaf,
   MailWarning,
   Settings,
   Shirt,
+  Trash2,
   Wallet,
 } from "lucide-react";
 
@@ -36,6 +38,8 @@ export default function MePage() {
   const [bio, setBio] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [resending, setResending] = React.useState(false);
+  const [avatarBusy, setAvatarBusy] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     if (me) {
@@ -74,6 +78,59 @@ export default function MePage() {
       toast({ title: "Profile updated", variant: "success" });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setAvatarBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/me/avatar", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({
+          title: "Could not upload picture",
+          description: parseApiError(res.status, body).message,
+          variant: "destructive",
+        });
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+      toast({ title: "Display picture updated", variant: "success" });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleAvatarRemove() {
+    setAvatarBusy(true);
+    try {
+      const res = await fetch("/api/me/avatar", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({
+          title: "Could not remove picture",
+          description: parseApiError(res.status, body).message,
+          variant: "destructive",
+        });
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+      toast({ title: "Display picture removed", variant: "success" });
+    } finally {
+      setAvatarBusy(false);
     }
   }
 
@@ -211,7 +268,63 @@ export default function MePage() {
           onSubmit={handleSaveProfile}
           className="space-y-4 rounded-[10px] border border-line bg-surface p-6 lg:col-span-7"
         >
-          <h2 className="font-heading text-xl font-medium text-ink">Public details</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-heading text-xl font-medium text-ink">Public details</h2>
+            <Link
+              href={`/profile/${me.id}`}
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              View public profile
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 border-b border-line pb-4">
+            {me.profile.avatar_path ? (
+              <img
+                src={me.profile.avatar_path}
+                alt={me.profile.display_name}
+                className="h-16 w-16 shrink-0 rounded-full border border-line object-cover"
+              />
+            ) : (
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold text-primary-foreground">
+                {(me.profile.display_name || "U").slice(0, 2).toUpperCase()}
+              </span>
+            )}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={handleAvatarUpload}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={avatarBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  {me.profile.avatar_path ? "Replace picture" : "Upload picture"}
+                </Button>
+                {me.profile.avatar_path ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={avatarBusy}
+                    onClick={handleAvatarRemove}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted">JPEG, PNG, or WebP. Up to 5 MB.</p>
+            </div>
+          </div>
 
           <div className="space-y-1.5">
             <label htmlFor="me-display-name" className="block text-xs font-medium text-ink">

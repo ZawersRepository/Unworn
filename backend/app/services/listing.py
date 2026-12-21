@@ -10,18 +10,26 @@ from app.models.listing import (
     LISTING_CONDITIONS,
     LISTING_SIZES,
     Listing,
+    ListingLike,
     ListingPhoto,
+    ListingReport,
+    WishlistItem,
 )
 from app.models.settings import Setting
 from app.models.user import User
 from app.schemas.listing import (
+    LikeToggleOut,
     ListingCreate,
     ListingDetailOut,
     ListingListOut,
     ListingPhotoIn,
     ListingPhotoOut,
+    ListingReportCreate,
+    ListingReportOut,
     ListingSummaryOut,
     ListingUpdate,
+    WishlistItemOut,
+    WishlistToggleOut,
 )
 
 DEFAULT_MAX_STARTING_BID = 500
@@ -108,7 +116,51 @@ def _validate_listing_fields(
             )
 
 
-def _to_summary(listing: Listing) -> ListingSummaryOut:
+def _fetch_engagement_maps(
+    db: Session,
+    listing_ids: list[uuid.UUID],
+    viewer: User | None,
+) -> tuple[dict[uuid.UUID, int], set[uuid.UUID], set[uuid.UUID]]:
+    if not listing_ids:
+        return {}, set(), set()
+
+    counts_rows = db.execute(
+        select(ListingLike.listing_id, func.count(ListingLike.id))
+        .where(ListingLike.listing_id.in_(listing_ids))
+        .group_by(ListingLike.listing_id)
+    ).all()
+    likes_counts = {row[0]: int(row[1]) for row in counts_rows}
+
+    liked_ids: set[uuid.UUID] = set()
+    saved_ids: set[uuid.UUID] = set()
+    if viewer is not None:
+        liked_ids = set(
+            db.scalars(
+                select(ListingLike.listing_id).where(
+                    ListingLike.user_id == viewer.id,
+                    ListingLike.listing_id.in_(listing_ids),
+                )
+            ).all()
+        )
+        saved_ids = set(
+            db.scalars(
+                select(WishlistItem.listing_id).where(
+                    WishlistItem.user_id == viewer.id,
+                    WishlistItem.listing_id.in_(listing_ids),
+                )
+            ).all()
+        )
+
+    return likes_counts, liked_ids, saved_ids
+
+
+def _to_summary(
+    listing: Listing,
+    *,
+    likes_count: int = 0,
+    is_liked: bool = False,
+    is_saved: bool = False,
+) -> ListingSummaryOut:
     seller_name = (
         listing.seller.profile.display_name
         if listing.seller and listing.seller.profile
@@ -139,13 +191,27 @@ def _to_summary(listing: Listing) -> ListingSummaryOut:
         ],
         seller_id=str(listing.seller_id),
         seller_display_name=seller_name,
+        likes_count=likes_count,
+        is_liked=is_liked,
+        is_saved=is_saved,
         published_at=listing.published_at,
         created_at=listing.created_at,
     )
 
 
-def _to_detail(listing: Listing) -> ListingDetailOut:
-    summary = _to_summary(listing)
+def _to_detail(
+    listing: Listing,
+    *,
+    likes_count: int = 0,
+    is_liked: bool = False,
+    is_saved: bool = False,
+) -> ListingDetailOut:
+    summary = _to_summary(
+        listing,
+        likes_count=likes_count,
+        is_liked=is_liked,
+        is_saved=is_saved,
+    )
     return ListingDetailOut(
         **summary.model_dump(),
         description=listing.description,
@@ -219,6 +285,7 @@ def list_listings(
     offer_type: str | None = None,
     page: int = 1,
     page_size: int = 20,
+    viewer: User | None = None,
 ) -> ListingListOut:
     stmt = (
         select(Listing)
@@ -256,8 +323,19 @@ def list_listings(
         .limit(page_size)
     ).unique().all()
 
+    listing_ids = [row.id for row in rows]
+    likes_counts, liked_ids, saved_ids = _fetch_engagement_maps(db, listing_ids, viewer)
+
     return ListingListOut(
-        items=[_to_summary(row) for row in rows],
+        items=[
+            _to_summary(
+                row,
+                likes_count=likes_counts.get(row.id, 0),
+                is_liked=row.id in liked_ids,
+                is_saved=row.id in saved_ids,
+            )
+            for row in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -271,7 +349,11 @@ def list_my_listings(db: Session, seller: User) -> list[ListingSummaryOut]:
         .where(Listing.seller_id == seller.id, Listing.status != "removed")
         .order_by(Listing.created_at.desc())
     ).unique().all()
-    return [_to_summary(row) for row in rows]
+    likes_counts, _, _ = _fetch_engagement_maps(db, [row.id for row in rows], seller)
+    return [
+        _to_summary(row, likes_count=likes_counts.get(row.id, 0))
+        for row in rows
+    ]
 
 
 def get_listing_detail(db: Session, listing_id: uuid.UUID, viewer: User | None) -> ListingDetailOut:
@@ -284,7 +366,13 @@ def get_listing_detail(db: Session, listing_id: uuid.UUID, viewer: User | None) 
         raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
     if listing.status == "draft" and (viewer is None or listing.seller_id != viewer.id):
         raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
-    return _to_detail(listing)
+    likes_counts, liked_ids, saved_ids = _fetch_engagement_maps(db, [listing.id], viewer)
+    return _to_detail(
+        listing,
+        likes_count=likes_counts.get(listing.id, 0),
+        is_liked=listing.id in liked_ids,
+        is_saved=listing.id in saved_ids,
+    )
 
 
 def update_listing(
@@ -374,3 +462,155 @@ def delete_listing(db: Session, seller: User, listing_id: uuid.UUID) -> None:
 
     listing.status = "removed"
     db.commit()
+
+
+def _count_likes(db: Session, listing_id: uuid.UUID) -> int:
+    return int(
+        db.scalar(
+            select(func.count(ListingLike.id)).where(ListingLike.listing_id == listing_id)
+        )
+        or 0
+    )
+
+
+def like_listing(db: Session, user: User, listing_id: uuid.UUID) -> LikeToggleOut:
+    listing = db.scalar(select(Listing).where(Listing.id == listing_id))
+    if listing is None or listing.status in {"removed", "draft"}:
+        raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
+    if listing.seller_id == user.id:
+        raise AppError(400, "CANNOT_LIKE_OWN_LISTING", "You cannot like your own listing.")
+
+    existing = db.scalar(
+        select(ListingLike).where(
+            ListingLike.listing_id == listing_id,
+            ListingLike.user_id == user.id,
+        )
+    )
+    if existing is None:
+        db.add(ListingLike(listing_id=listing_id, user_id=user.id))
+        db.commit()
+
+    return LikeToggleOut(
+        listing_id=str(listing_id),
+        likes_count=_count_likes(db, listing_id),
+        is_liked=True,
+    )
+
+
+def unlike_listing(db: Session, user: User, listing_id: uuid.UUID) -> LikeToggleOut:
+    listing = db.scalar(select(Listing).where(Listing.id == listing_id))
+    if listing is None or listing.status in {"removed", "draft"}:
+        raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
+
+    existing = db.scalar(
+        select(ListingLike).where(
+            ListingLike.listing_id == listing_id,
+            ListingLike.user_id == user.id,
+        )
+    )
+    if existing is not None:
+        db.delete(existing)
+        db.commit()
+
+    return LikeToggleOut(
+        listing_id=str(listing_id),
+        likes_count=_count_likes(db, listing_id),
+        is_liked=False,
+    )
+
+
+def save_to_wishlist(db: Session, user: User, listing_id: uuid.UUID) -> WishlistToggleOut:
+    listing = db.scalar(select(Listing).where(Listing.id == listing_id))
+    if listing is None or listing.status in {"removed", "draft"}:
+        raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
+    if listing.seller_id == user.id:
+        raise AppError(400, "CANNOT_SAVE_OWN_LISTING", "You cannot save your own listing to your wishlist.")
+
+    existing = db.scalar(
+        select(WishlistItem).where(
+            WishlistItem.listing_id == listing_id,
+            WishlistItem.user_id == user.id,
+        )
+    )
+    if existing is None:
+        db.add(WishlistItem(listing_id=listing_id, user_id=user.id))
+        db.commit()
+
+    return WishlistToggleOut(listing_id=str(listing_id), is_saved=True)
+
+
+def remove_from_wishlist(db: Session, user: User, listing_id: uuid.UUID) -> WishlistToggleOut:
+    existing = db.scalar(
+        select(WishlistItem).where(
+            WishlistItem.listing_id == listing_id,
+            WishlistItem.user_id == user.id,
+        )
+    )
+    if existing is not None:
+        db.delete(existing)
+        db.commit()
+
+    return WishlistToggleOut(listing_id=str(listing_id), is_saved=False)
+
+
+def list_wishlist(db: Session, user: User) -> list[WishlistItemOut]:
+    rows = db.scalars(
+        select(WishlistItem)
+        .options(
+            joinedload(WishlistItem.listing).joinedload(Listing.photos),
+            joinedload(WishlistItem.listing).joinedload(Listing.seller).joinedload(User.profile),
+        )
+        .where(WishlistItem.user_id == user.id)
+        .order_by(WishlistItem.created_at.desc())
+    ).unique().all()
+
+    listing_ids = [row.listing_id for row in rows if row.listing is not None]
+    likes_counts, liked_ids, _ = _fetch_engagement_maps(db, listing_ids, user)
+
+    return [
+        WishlistItemOut(
+            listing_id=str(row.listing_id),
+            saved_at=row.created_at,
+            is_available=row.listing.status == "active",
+            listing=_to_summary(
+                row.listing,
+                likes_count=likes_counts.get(row.listing_id, 0),
+                is_liked=row.listing_id in liked_ids,
+                is_saved=True,
+            ),
+        )
+        for row in rows
+        if row.listing is not None
+    ]
+
+
+def report_listing(
+    db: Session,
+    user: User,
+    listing_id: uuid.UUID,
+    payload: ListingReportCreate,
+) -> ListingReportOut:
+    listing = db.scalar(select(Listing).where(Listing.id == listing_id))
+    if listing is None or listing.status in {"removed", "draft"}:
+        raise AppError(404, "LISTING_NOT_FOUND", "Listing not found.")
+    if listing.seller_id == user.id:
+        raise AppError(400, "CANNOT_REPORT_OWN_LISTING", "You cannot report your own listing.")
+
+    report = ListingReport(
+        listing_id=listing_id,
+        reporter_id=user.id,
+        reason=payload.reason,
+        details=payload.details.strip() if payload.details else None,
+        status="open",
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+
+    return ListingReportOut(
+        id=str(report.id),
+        listing_id=str(report.listing_id),
+        reason=report.reason,
+        status=report.status,
+        created_at=report.created_at,
+    )

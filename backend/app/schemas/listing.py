@@ -69,6 +69,9 @@ class ListingSummaryOut(BaseModel):
     photos: list[ListingPhotoOut] = Field(default_factory=list)
     seller_id: str
     seller_display_name: str
+    likes_count: int = 0
+    is_liked: bool = False
+    is_saved: bool = False
     published_at: datetime | None
     created_at: datetime
 
@@ -86,3 +89,37 @@ class ListingListOut(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class LikeToggleOut(BaseModel):
+    listing_id: str
+    likes_count: int
+    is_liked: bool
+
+
+class WishlistToggleOut(BaseModel):
+    listing_id: str
+    is_saved: bool
+
+
+class WishlistItemOut(BaseModel):
+    listing_id: str
+    saved_at: datetime
+    is_available: bool
+    listing: ListingSummaryOut
+
+
+ReportReason = Literal["counterfeit", "misleading_condition", "inappropriate", "spam", "other"]
+
+
+class ListingReportCreate(BaseModel):
+    reason: ReportReason
+    details: str | None = Field(default=None, max_length=500)
+
+
+class ListingReportOut(BaseModel):
+    id: str
+    listing_id: str
+    reason: str
+    status: str
+    created_at: datetime

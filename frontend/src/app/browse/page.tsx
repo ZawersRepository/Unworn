@@ -27,7 +27,14 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useListings, type ListingSummary } from "@/lib/api/listings";
+import { useToast } from "@/components/ui/use-toast";
+import { useMe } from "@/lib/api/hooks";
+import {
+  useListings,
+  useToggleLike,
+  useToggleWishlist,
+  type ListingSummary,
+} from "@/lib/api/listings";
 
 const CATEGORIES = [
   { value: "all", label: "All categories" },
@@ -63,6 +70,10 @@ function toCardCondition(cond: ListingSummary["condition"]) {
 function BrowseContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { toast } = useToast();
+  const { data: me } = useMe();
+  const toggleLike = useToggleLike();
+  const toggleWishlist = useToggleWishlist();
 
   const q = searchParams.get("q") ?? "";
   const category = searchParams.get("category") ?? "all";
@@ -130,9 +141,47 @@ function BrowseContent() {
       acceptsBids: item.accepts_bids,
       highestBidOrStart: item.starting_bid ?? null,
       sellerName: item.seller_display_name,
-      likeCount: 0,
+      sellerId: item.seller_id,
+      likeCount: item.likes_count,
+      liked: item.is_liked,
+      saved: item.is_saved,
     }));
   }, [listingsData]);
+
+  async function handleToggleLike(listingId: string, currentlyLiked: boolean) {
+    if (!me) {
+      router.push("/login?next=/browse");
+      return;
+    }
+    try {
+      await toggleLike.mutateAsync({ listingId, currentlyLiked });
+    } catch (err) {
+      toast({
+        title: "Could not update like",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  async function handleToggleSave(listingId: string, currentlySaved: boolean) {
+    if (!me) {
+      router.push("/login?next=/browse");
+      return;
+    }
+    try {
+      await toggleWishlist.mutateAsync({ listingId, currentlySaved });
+      toast({
+        title: currentlySaved ? "Removed from wishlist" : "Saved to wishlist",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not update wishlist",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
 
   const activeFilterCount = [
     q.trim() ? 1 : 0,
@@ -341,9 +390,21 @@ function BrowseContent() {
           ) : (
             <div className="space-y-6">
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {filtered.map((item) => (
-                  <ListingCard key={item.id} item={item} />
-                ))}
+                {filtered.map((item) => {
+                  const isOwn = Boolean(me && item.sellerId === me.id);
+                  return (
+                    <ListingCard
+                      key={item.id}
+                      item={item}
+                      onToggleLike={
+                        isOwn ? undefined : () => handleToggleLike(item.id, item.liked)
+                      }
+                      onToggleSave={
+                        isOwn ? undefined : () => handleToggleSave(item.id, item.saved)
+                      }
+                    />
+                  );
+                })}
               </div>
               {totalPages > 1 ? (
                 <div className="flex items-center justify-between border-t border-line pt-4">

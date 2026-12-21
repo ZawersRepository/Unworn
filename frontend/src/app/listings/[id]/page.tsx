@@ -2,13 +2,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Bookmark,
   Coins,
+  Flag,
+  Heart,
   Maximize2,
   MapPin,
+  Pencil,
   ShieldAlert,
   Shirt,
   Tag,
@@ -24,11 +28,27 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useListing } from "@/lib/api/listings";
+import { useToast } from "@/components/ui/use-toast";
+import { useMe } from "@/lib/api/hooks";
+import {
+  useListing,
+  useReportListing,
+  useToggleLike,
+  useToggleWishlist,
+  type ReportReason,
+} from "@/lib/api/listings";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -71,11 +91,20 @@ function formatDate(iso: string | null | undefined): string | null {
 
 export default function ListingDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const { toast } = useToast();
+  const { data: me } = useMe();
   const listingId = params?.id ?? null;
   const { data: listing, isLoading, isError, error } = useListing(listingId);
+  const toggleLike = useToggleLike();
+  const toggleWishlist = useToggleWishlist();
+  const reportListing = useReportListing();
 
   const [selectedIndex, setSelectedIndex] = React.useState(0);
   const [enlargedOpen, setEnlargedOpen] = React.useState(false);
+  const [reportOpen, setReportOpen] = React.useState(false);
+  const [reportReason, setReportReason] = React.useState<ReportReason>("misleading_condition");
+  const [reportDetails, setReportDetails] = React.useState("");
 
   const photos = React.useMemo(() => {
     if (!listing) return [];
@@ -138,6 +167,77 @@ export default function ListingDetailPage() {
 
   const publishedDate = formatDate(listing.published_at ?? listing.created_at);
   const categoryLabel = CATEGORY_LABELS[listing.category] ?? listing.category;
+  const isOwner = Boolean(me && listing.seller_id === me.id);
+  const canEdit = isOwner && (listing.status === "draft" || listing.status === "active");
+
+  async function handleToggleLike() {
+    if (!me) {
+      router.push(`/login?next=/listings/${listing!.id}`);
+      return;
+    }
+    try {
+      await toggleLike.mutateAsync({
+        listingId: listing!.id,
+        currentlyLiked: listing!.is_liked,
+      });
+    } catch (err) {
+      toast({
+        title: "Could not update like",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  async function handleToggleWishlist() {
+    if (!me) {
+      router.push(`/login?next=/listings/${listing!.id}`);
+      return;
+    }
+    try {
+      await toggleWishlist.mutateAsync({
+        listingId: listing!.id,
+        currentlySaved: listing!.is_saved,
+      });
+      toast({
+        title: listing!.is_saved ? "Removed from wishlist" : "Saved to wishlist",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not update wishlist",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  async function handleSubmitReport(e: React.FormEvent) {
+    e.preventDefault();
+    if (!me) {
+      router.push(`/login?next=/listings/${listing!.id}`);
+      return;
+    }
+    try {
+      await reportListing.mutateAsync({
+        listingId: listing!.id,
+        reason: reportReason,
+        details: reportDetails,
+      });
+      setReportOpen(false);
+      setReportDetails("");
+      toast({
+        title: "Report submitted",
+        description: "Thank you. Your report has been recorded for review.",
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not submit report",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -296,14 +396,86 @@ export default function ListingDetailPage() {
             </div>
 
             <div className="border-t border-line pt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {canEdit ? (
+                  <Button asChild variant="secondary" size="sm">
+                    <Link href={`/listings/${listing.id}/edit`}>
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                      {listing.status === "draft" ? "Edit draft" : "Edit listing"}
+                    </Link>
+                  </Button>
+                ) : null}
+
+                {!isOwner && listing.status === "active" ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant={listing.is_liked ? "secondary" : "outline"}
+                      size="sm"
+                      onClick={handleToggleLike}
+                      disabled={toggleLike.isPending}
+                      aria-pressed={listing.is_liked}
+                    >
+                      <Heart
+                        className={cn("h-4 w-4", listing.is_liked && "text-accent")}
+                        fill={listing.is_liked ? "currentColor" : "none"}
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums">{listing.likes_count}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={listing.is_saved ? "secondary" : "outline"}
+                      size="sm"
+                      onClick={handleToggleWishlist}
+                      disabled={toggleWishlist.isPending}
+                      aria-pressed={listing.is_saved}
+                    >
+                      <Bookmark
+                        className={cn("h-4 w-4", listing.is_saved && "text-primary")}
+                        fill={listing.is_saved ? "currentColor" : "none"}
+                        aria-hidden="true"
+                      />
+                      {listing.is_saved ? "Saved" : "Save"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        if (!me) {
+                          router.push(`/login?next=/listings/${listing.id}`);
+                          return;
+                        }
+                        setReportOpen(true);
+                      }}
+                    >
+                      <Flag className="h-4 w-4" aria-hidden="true" />
+                      Report
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-xs text-muted tabular-nums">
+                    {listing.likes_count} {listing.likes_count === 1 ? "like" : "likes"}
+                  </span>
+                )}
+              </div>
+
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                <Link
+                  href={`/profile/${listing.seller_id}`}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground hover:opacity-90"
+                  aria-label={`View ${listing.seller_display_name}'s profile`}
+                >
                   {getInitials(listing.seller_display_name)}
-                </span>
+                </Link>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-ink">
+                  <Link
+                    href={`/profile/${listing.seller_id}`}
+                    className="block truncate text-sm font-medium text-ink hover:text-primary hover:underline"
+                  >
                     {listing.seller_display_name}
-                  </p>
+                  </Link>
                   <p className="flex items-center gap-1 text-xs text-muted">
                     <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
@@ -340,6 +512,66 @@ export default function ListingDetailPage() {
               />
             </div>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Report listing dialog */}
+      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Report listing</DialogTitle>
+            <DialogDescription>
+              Let us know what is wrong with &ldquo;{listing.title}&rdquo;.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmitReport} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="report-reason" className="block text-xs font-medium text-ink">
+                Reason
+              </label>
+              <Select
+                value={reportReason}
+                onValueChange={(v) => setReportReason(v as ReportReason)}
+              >
+                <SelectTrigger id="report-reason">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="misleading_condition">Misleading condition</SelectItem>
+                  <SelectItem value="counterfeit">Suspected counterfeit</SelectItem>
+                  <SelectItem value="inappropriate">Inappropriate content</SelectItem>
+                  <SelectItem value="spam">Spam or duplicate</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="report-details" className="block text-xs font-medium text-ink">
+                Details (optional)
+              </label>
+              <textarea
+                id="report-details"
+                rows={3}
+                maxLength={500}
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+                placeholder="Share any helpful context."
+                className="w-full rounded-[10px] border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/80 focus-visible:outline-2 focus-visible:outline-primary"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReportOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={reportListing.isPending}>
+                {reportListing.isPending ? "Submitting..." : "Submit report"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

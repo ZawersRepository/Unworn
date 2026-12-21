@@ -10,11 +10,15 @@ from app.deps import current_user, optional_current_user
 from app.errors import AppError
 from app.models.user import User
 from app.schemas.listing import (
+    LikeToggleOut,
     ListingCreate,
     ListingDetailOut,
     ListingListOut,
+    ListingReportCreate,
+    ListingReportOut,
     ListingSummaryOut,
     ListingUpdate,
+    WishlistToggleOut,
 )
 from app.services import listing as listing_service
 
@@ -69,6 +73,7 @@ def browse_listings(
     offer_type: str | None = Query(default=None, pattern="^(swap|bid)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
+    user: User | None = Depends(optional_current_user),
     db: Session = Depends(get_db),
 ) -> ListingListOut:
     return listing_service.list_listings(
@@ -80,6 +85,7 @@ def browse_listings(
         offer_type=offer_type,
         page=page,
         page_size=page_size,
+        viewer=user,
     )
 
 
@@ -126,3 +132,49 @@ def delete_listing(
     db: Session = Depends(get_db),
 ) -> None:
     listing_service.delete_listing(db, user, listing_id)
+
+
+@router.post("/{listing_id}/like", response_model=LikeToggleOut)
+def like_listing(
+    listing_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> LikeToggleOut:
+    return listing_service.like_listing(db, user, listing_id)
+
+
+@router.delete("/{listing_id}/like", response_model=LikeToggleOut)
+def unlike_listing(
+    listing_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> LikeToggleOut:
+    return listing_service.unlike_listing(db, user, listing_id)
+
+
+@router.post("/{listing_id}/wishlist", response_model=WishlistToggleOut)
+def save_listing_to_wishlist(
+    listing_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> WishlistToggleOut:
+    return listing_service.save_to_wishlist(db, user, listing_id)
+
+
+@router.delete("/{listing_id}/wishlist", response_model=WishlistToggleOut)
+def remove_listing_from_wishlist(
+    listing_id: uuid.UUID,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> WishlistToggleOut:
+    return listing_service.remove_from_wishlist(db, user, listing_id)
+
+
+@router.post("/{listing_id}/report", response_model=ListingReportOut, status_code=201)
+def report_listing(
+    listing_id: uuid.UUID,
+    payload: ListingReportCreate,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> ListingReportOut:
+    return listing_service.report_listing(db, user, listing_id, payload)

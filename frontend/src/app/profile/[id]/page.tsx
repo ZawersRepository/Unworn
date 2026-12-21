@@ -1,25 +1,128 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, MapPin, ShieldCheck, Star } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, CalendarDays, MapPin } from "lucide-react";
 
 import { EmptyState } from "@/components/EmptyState";
-import { ListingCard } from "@/components/ListingCard";
+import { ListingCard, type GarmentCondition } from "@/components/ListingCard";
 import { PageHeader } from "@/components/PageHeader";
 import { StitchedDivider } from "@/components/StitchedDivider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MOCK_PUBLIC_PROFILES } from "@/lib/mocks/social-admin";
-import { usePreviewStore } from "@/lib/mocks/store";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/use-toast";
+import { useMe } from "@/lib/api/hooks";
+import {
+  usePublicProfile,
+  useToggleLike,
+  useToggleWishlist,
+  type ListingSummary,
+} from "@/lib/api/listings";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function toCardCondition(cond: ListingSummary["condition"]): GarmentCondition {
+  switch (cond) {
+    case "New":
+      return "new";
+    case "Like New":
+      return "like_new";
+    case "Good":
+      return "good";
+    default:
+      return "fair";
+  }
+}
+
+function formatJoined(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "long" });
+}
 
 export default function PublicProfilePage() {
   const params = useParams<{ id: string }>();
-  const { listings, toggleLike, toggleSave } = usePreviewStore();
+  const router = useRouter();
+  const { toast } = useToast();
+  const { data: me } = useMe();
+  const userId = params?.id ?? null;
+  const { data: profile, isLoading, isError, error } = usePublicProfile(userId);
+  const toggleLike = useToggleLike();
+  const toggleWishlist = useToggleWishlist();
 
-  const profile =
-    MOCK_PUBLIC_PROFILES[params.id] ?? MOCK_PUBLIC_PROFILES["seller-amara"];
-  const sellerListings = listings.filter((l) => l.sellerId === profile.id);
+  async function handleToggleLike(listingId: string, currentlyLiked: boolean) {
+    if (!me) {
+      router.push(`/login?next=/profile/${userId}`);
+      return;
+    }
+    try {
+      await toggleLike.mutateAsync({ listingId, currentlyLiked });
+    } catch (err) {
+      toast({
+        title: "Could not update like",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  async function handleToggleSave(listingId: string, currentlySaved: boolean) {
+    if (!me) {
+      router.push(`/login?next=/profile/${userId}`);
+      return;
+    }
+    try {
+      await toggleWishlist.mutateAsync({ listingId, currentlySaved });
+      toast({
+        title: currentlySaved ? "Removed from wishlist" : "Saved to wishlist",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not update wishlist",
+        description: err instanceof Error ? err.message : "Please try again.",
+        variant: "destructive",
+      });
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-16 w-2/3" />
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-80 w-full" />
+          <Skeleton className="h-80 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !profile) {
+    return (
+      <EmptyState
+        title="Profile not found"
+        description={
+          error instanceof Error
+            ? error.message
+            : "This member profile could not be found."
+        }
+        action={
+          <Button asChild variant="secondary">
+            <Link href="/browse">Back to browse</Link>
+          </Button>
+        }
+      />
+    );
+  }
+
+  const isOwnProfile = Boolean(me && me.id === profile.id);
 
   return (
     <div className="space-y-8">
@@ -30,40 +133,59 @@ export default function PublicProfilePage() {
             Back to rack
           </Link>
         </Button>
-        <Badge variant="outline">Preview data (not live)</Badge>
+        {isOwnProfile ? (
+          <Button variant="secondary" size="sm" asChild>
+            <Link href="/me">Edit my profile</Link>
+          </Button>
+        ) : null}
       </div>
 
-      <PageHeader
-        eyebrow="Member wardrobe"
-        title={profile.displayName}
-        description={profile.bio}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="sage">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {profile.completedExchanges} completed exchanges
-            </Badge>
-            <Badge variant="gold" className="tabular-nums">
-              <Star className="h-3.5 w-3.5" aria-hidden="true" />
-              {profile.ratingAvg} rating
-            </Badge>
-          </div>
-        }
-      />
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+        {profile.avatar_path ? (
+          <img
+            src={profile.avatar_path}
+            alt={profile.display_name}
+            className="h-20 w-20 shrink-0 rounded-full border border-line object-cover"
+          />
+        ) : (
+          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-primary text-xl font-semibold text-primary-foreground">
+            {getInitials(profile.display_name)}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <PageHeader
+            eyebrow="Member wardrobe"
+            title={profile.display_name}
+            description={profile.bio || "No bio added yet."}
+            action={
+              <Badge variant="outline" className="tabular-nums">
+                {profile.active_listings.length}{" "}
+                {profile.active_listings.length === 1 ? "active listing" : "active listings"}
+              </Badge>
+            }
+          />
+        </div>
+      </div>
 
-      <div className="flex items-center gap-2 text-sm text-muted">
-        <MapPin className="h-4 w-4 text-primary" aria-hidden="true" />
-        <span>
-          {profile.city} • Member since {profile.joined}
+      <div className="flex flex-wrap items-center gap-4 text-sm text-muted">
+        {profile.city ? (
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin className="h-4 w-4 text-primary" aria-hidden="true" />
+            {profile.city}
+          </span>
+        ) : null}
+        <span className="inline-flex items-center gap-1.5">
+          <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
+          Joined {formatJoined(profile.joined_at)}
         </span>
       </div>
 
       <StitchedDivider label="Active listings" />
 
-      {sellerListings.length === 0 ? (
+      {profile.active_listings.length === 0 ? (
         <EmptyState
           title="No active listings"
-          description="This preview profile does not have any active listings right now."
+          description="This member does not have any active listings right now."
           action={
             <Button asChild variant="secondary">
               <Link href="/browse">Browse marketplace</Link>
@@ -72,40 +194,40 @@ export default function PublicProfilePage() {
         />
       ) : (
         <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {sellerListings.map((item) => (
+          {profile.active_listings.map((item) => (
             <ListingCard
               key={item.id}
-              item={item}
-              onToggleLike={toggleLike}
-              onToggleSave={toggleSave}
+              item={{
+                id: item.id,
+                title: item.title,
+                category: item.category,
+                size: item.size,
+                condition: toCardCondition(item.condition),
+                approximateArea: item.approximate_area,
+                imageUrl: item.main_photo_url ?? "",
+                imageAlt: item.title,
+                acceptsSwap: item.accepts_swaps,
+                acceptsBids: item.accepts_bids,
+                highestBidOrStart: item.starting_bid ?? null,
+                sellerName: item.seller_display_name,
+                likeCount: item.likes_count,
+                liked: item.is_liked,
+                saved: item.is_saved,
+              }}
+              onToggleLike={
+                isOwnProfile
+                  ? undefined
+                  : () => handleToggleLike(item.id, item.is_liked)
+              }
+              onToggleSave={
+                isOwnProfile
+                  ? undefined
+                  : () => handleToggleSave(item.id, item.is_saved)
+              }
             />
           ))}
         </section>
       )}
-
-      <StitchedDivider label="Community reviews" />
-
-      <section className="grid gap-4 md:grid-cols-2">
-        {profile.reviews.map((rev) => (
-          <article
-            key={rev.id}
-            className="space-y-2.5 rounded-[10px] border border-line bg-surface p-5"
-          >
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-ink">{rev.reviewerName}</p>
-              <div className="flex items-center gap-0.5 text-token-gold" aria-label={`${rev.rating} out of 5 stars`}>
-                {Array.from({ length: rev.rating }).map((_, idx) => (
-                  <Star key={idx} className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                ))}
-              </div>
-            </div>
-            <p className="text-sm leading-relaxed text-ink">{rev.comment}</p>
-            <p className="text-xs text-muted">
-              {rev.garmentTitle} • {rev.date}
-            </p>
-          </article>
-        ))}
-      </section>
     </div>
   );
 }

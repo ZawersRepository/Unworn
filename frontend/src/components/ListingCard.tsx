@@ -189,9 +189,7 @@ export function ListingCard({
                 Swap
               </span>
             ) : null}
-            {onToggleLike ? (
-              <span aria-label={`${item.likeCount} likes`}>{item.likeCount} likes</span>
-            ) : null}
+            <span aria-label={`${item.likeCount} likes`}>{item.likeCount} likes</span>
           </div>
         </div>
       </div>
